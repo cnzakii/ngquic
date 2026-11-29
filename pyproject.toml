@@ -33,6 +33,12 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.urls]
+Documentation = "https://ngquic.readthedocs.io/"
+Changelog = "https://github.com/cnzakii/ngquic/blob/main/CHANGELOG.md"
+Source = "https://github.com/cnzakii/ngquic"
+Issues = "https://github.com/cnzakii/ngquic/issues"
+
 [[tool.dynamic-metadata]]
 provider = "scikit_build_core.metadata.regex"
 field = "version"
