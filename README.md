@@ -48,12 +48,32 @@ those datagrams move, and tells ngquic what time it is.
 - **Fits any runtime.** ngquic never opens sockets or starts an event loop, so
   the same code works with asyncio, threads, Trio, or in-memory tests.
 
-## Quick look
+## Installation
+
+```console
+python -m pip install ngquic
+```
+
+Or add it to a [uv](https://docs.astral.sh/uv/) project:
+
+```console
+uv add ngquic
+```
+
+ngquic supports CPython 3.10 through 3.15, including free-threaded 3.14t and
+3.15t. Wheels bundle ngtcp2, nghttp3, and AWS-LC for Linux (glibc and musl),
+macOS, and Windows on x86_64 and arm64, so no system library is needed; it
+does not use Python's `ssl` module. Building from source needs CMake and a C
+compiler; see [CONTRIBUTING.md][contributing-guide].
+
+## Example
 
 A client and a server exchange one stream in memory, with a certificate for
 `localhost` signed by `ca.pem`. A real program sends each `transmit.data` to
 `transmit.remote_addr` on its UDP socket and passes the datagrams it reads to
-`receive_datagram()`.
+`receive_datagram()`. To run it, follow
+[Your first handshake](https://ngquic.readthedocs.io/learn/first-handshake/),
+which provides the certificate.
 
 ```python
 import time
@@ -109,24 +129,6 @@ HandshakeCompleted(alpn_protocol='echo', session_resumed=False, early_data_accep
 StreamDataReceived(stream_id=0, data=b'HELLO', end_stream=True, early=False)
 ```
 
-## Installation
-
-```console
-python -m pip install ngquic
-```
-
-Or add it to a [uv](https://docs.astral.sh/uv/) project:
-
-```console
-uv add ngquic
-```
-
-ngquic supports CPython 3.10 through 3.15, including free-threaded 3.14t and
-3.15t. Wheels bundle ngtcp2, nghttp3, and AWS-LC for Linux (glibc and musl),
-macOS, and Windows on x86_64 and arm64, so no system library is needed; it
-does not use Python's `ssl` module. Building from source needs CMake and a C
-compiler; see [CONTRIBUTING.md][contributing-guide].
-
 ## What ngquic handles
 
 An `Endpoint` owns one UDP address: it routes datagrams to connections by
@@ -155,6 +157,16 @@ On Linux and macOS, `ngquic.udp.UDPSocket` makes those system calls on a socket
 you own and wait on: segmented sends (GSO), batched and coalesced receives
 (`recvmmsg`, GRO), ECN and destination addresses. Its `receive_into(endpoint,
 now)` feeds an endpoint without a Python object per datagram.
+
+## Documentation
+
+- [Your first handshake](https://ngquic.readthedocs.io/learn/first-handshake/):
+  start here. The tutorials go on to the protocol model, real UDP sockets
+  and HTTP/3.
+- [API reference](https://ngquic.readthedocs.io/reference/): connections,
+  configuration, events, errors, `ngquic.h3` and `ngquic.udp`.
+- [Runnable examples](https://github.com/cnzakii/ngquic/tree/main/examples):
+  complete programs used throughout the documentation.
 
 ## Running over UDP
 
