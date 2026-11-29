@@ -81,7 +81,6 @@ class Pair:
 
     def __init__(self) -> None:
         self.now = 1.0
-        self.wire = 0
         self.received: dict[int, int] = {}
         self.finished: dict[int, float] = {}
         self.wanted: dict[int, int] = {}
@@ -156,7 +155,6 @@ class QuicPair(Pair):
         moved = False
         for transmit in self.client.datagrams_to_send(self.now):
             moved = True
-            self.wire += len(transmit.data)
             result = self.server_endpoint.receive_datagram(
                 transmit.data, CLIENT, self.now
             )
@@ -165,7 +163,6 @@ class QuicPair(Pair):
         if self.server is not None:
             for transmit in self.server.datagrams_to_send(self.now):
                 moved = True
-                self.wire += len(transmit.data)
                 self.client_endpoint.receive_datagram(transmit.data, SERVER, self.now)
             for event in self.server.events():
                 self.server_event(event)
@@ -276,7 +273,6 @@ class AioquicPair(Pair):
         moved = False
         for data, _ in self.client.datagrams_to_send(self.now):
             moved = True
-            self.wire += len(data)
             if self.server is None:
                 header = pull_quic_header(Buffer(data=data), host_cid_length=8)
                 self.server = QuicConnection(
@@ -288,7 +284,6 @@ class AioquicPair(Pair):
         if self.server is not None:
             for data, _ in self.server.datagrams_to_send(self.now):
                 moved = True
-                self.wire += len(data)
                 self.client.receive_datagram(data, SERVER, self.now)
             while (event := self.server.next_event()) is not None:
                 self.server_event(event)
@@ -486,7 +481,6 @@ def requests(kind: type[Pair], count: int, in_flight: int) -> dict:
             sent += 1
         return len(latencies) == count
 
-    wire = pair.wire
     start = time.process_time()
     pair.run(refill)
     elapsed = time.process_time() - start
@@ -495,7 +489,6 @@ def requests(kind: type[Pair], count: int, in_flight: int) -> dict:
         "requests/s": count / elapsed,
         "P50 µs": quantiles[49] * 1e6,
         "P99 µs": quantiles[98] * 1e6,
-        "wire bytes/request": (pair.wire - wire) / count,
     }
 
 

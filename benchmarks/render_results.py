@@ -7,7 +7,7 @@ from here, so that part of the README is never edited by hand.
 START, END = "<!-- benchmark:start -->", "<!-- benchmark:end -->"
 STACKS = ("ngquic", "aioquic")
 PROTOCOLS = ("QUIC", "HTTP/3")
-LOWER_IS_BETTER = {"P50 µs", "P99 µs", "wire bytes/request", "KiB/connection"}
+LOWER_IS_BETTER = {"P50 µs", "P99 µs", "KiB/connection"}
 # One table per dimension, so each compares like with like:
 # (title, lower is better, [(scenario, metric, row label)]).
 TABLES = [
@@ -41,18 +41,10 @@ TABLES = [
         True,
         [("idle connections", "KiB/connection", "")],
     ),
-    (
-        "Bytes on the wire per request",
-        True,
-        [
-            ("requests, 1 in flight", "wire bytes/request", "1 in flight"),
-            ("requests, 64 in flight", "wire bytes/request", "64 in flight"),
-        ],
-    ),
 ]
 # The README shows the first tables; the rest fold under this summary.
 SHOWN = 3
-SUMMARY = "Request latency, datagrams, memory, and bytes on the wire"
+SUMMARY = "Request latency, datagrams, and memory"
 
 
 def number(value: float) -> str:
@@ -78,7 +70,10 @@ def table(title: str, lower: bool, rows: list[tuple[str, dict]]) -> list[str]:
     for label, row in rows:
         cells = [number(row[stack]) for stack in stacks]
         if both:
-            cells.append(f"{advantage(row):.1f}\N{MULTIPLICATION SIGN}")
+            ratio = advantage(row)
+            # Where the other library does better, name it and invert the ratio.
+            other = "" if ratio >= 1 else f"{STACKS[1]} "
+            cells.append(f"{other}{max(ratio, 1 / ratio):.1f}\N{MULTIPLICATION SIGN}")
         lines.append(f"| {label} | " + " | ".join(cells) + " |")
     return [*lines, ""]
 

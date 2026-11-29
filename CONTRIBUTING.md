@@ -192,8 +192,8 @@ The comparison the README publishes, `benchmarks/compare.py`, runs ngquic
 against aioquic: a client and a server of one library joined in memory on a
 virtual clock, so the numbers are protocol work on one core, without sockets
 or an event loop. It measures handshakes, bulk transfer, requests per second
-with their latency, datagrams, memory per idle connection and bytes on the
-wire, each the median of five rounds after a warm-up; its module docstring
+with their latency, datagrams and memory per idle connection, each the
+median of five rounds after a warm-up; its module docstring
 lists the terms both libraries are held to.
 
 `compare.py --readme` writes the README's tables and environment line
