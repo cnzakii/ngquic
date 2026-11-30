@@ -1,7 +1,6 @@
 ---
 title: 第一次握手
 description: 安装 ngquic，然后在内存中运行一个 QUIC 客户端和服务器，完成握手并回显一个流。
-source_commit: ab51bfa
 ---
 
 # 完成第一次握手

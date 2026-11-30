@@ -1,7 +1,6 @@
 ---
 title: 端点与连接
 description: ngquic 中的 Endpoint、传入的连接尝试和 QUIC 连接。
-source_commit: ab51bfa
 ---
 
 # 端点与连接

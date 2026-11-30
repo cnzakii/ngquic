@@ -1,7 +1,6 @@
 ---
 title: 第一个 HTTP/3 请求
 description: 用 ngquic.h3 在内存中完成第一次 HTTP/3 请求和响应。
-source_commit: ab51bfa
 ---
 
 # 发起 HTTP/3 请求

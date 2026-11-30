@@ -1,7 +1,6 @@
 ---
 title: 配置
 description: 传输配置与端点配置、角色、版本和拥塞控制。
-source_commit: ab51bfa
 ---
 
 # 配置

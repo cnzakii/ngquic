@@ -1,7 +1,6 @@
 ---
 title: 概览
 description: ngquic 的公开 Python API，按任务组织。
-source_commit: ab51bfa
 ---
 
 # API 参考

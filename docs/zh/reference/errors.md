@@ -1,7 +1,6 @@
 ---
 title: 错误
 description: ngquic 中的异常、错误码和关闭原因。
-source_commit: ab51bfa
 ---
 
 # 错误
