@@ -1,7 +1,6 @@
 ---
 title: 跑在 UDP 上
 description: 在 localhost 的真实 UDP 套接字上运行回显示例，然后在 Linux 和 macOS 上改用 ngquic.udp 的批量 I/O。
-source_commit: ab51bfa
 ---
 
 # 在 UDP 上运行

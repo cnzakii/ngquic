@@ -1,7 +1,6 @@
 ---
 title: 协议模型
 description: 在虚拟时钟上手动驱动 ngquic，看清数据报、事件和定时器的去向，以及哪些工作归你的程序负责。
-source_commit: ab51bfa
 ---
 
 # 理解 sans-I/O 模型

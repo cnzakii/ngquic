@@ -1,7 +1,6 @@
 ---
 title: 许可证
 description: ngquic 许可证。
-source_commit: ab51bfa
 ---
 
 # 许可证

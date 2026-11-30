@@ -1,7 +1,6 @@
 ---
 title: 批量 UDP
 description: 在你自己的套接字上进行批量 UDP 系统调用，适用于 Linux 和 macOS。
-source_commit: ab51bfa
 ---
 
 # 批量 UDP

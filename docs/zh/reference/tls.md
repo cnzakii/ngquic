@@ -1,7 +1,6 @@
 ---
 title: TLS
 description: ngquic 连接的 TLS 1.3 配置。
-source_commit: ab51bfa
 ---
 
 # TLS

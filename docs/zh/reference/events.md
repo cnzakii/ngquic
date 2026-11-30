@@ -1,7 +1,6 @@
 ---
 title: 事件
 description: QUIC 连接报告的事件，按所涉及的对象分组。
-source_commit: ab51bfa
 ---
 
 # 事件
