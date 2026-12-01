@@ -29,7 +29,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
       - run: uv run --locked pre-commit run --all-files
 
@@ -57,7 +57,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: ${{ matrix.python-version }}
       # AWS-LC assembles x86_64 code with NASM, which it finds only on PATH.
@@ -129,7 +129,7 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Build the instrumented extensions
         run: >-
           uv --no-cache sync --locked --no-dev --group test --group interop
@@ -157,7 +157,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked --no-dev --group test
       - name: Install h3spec 0.1.15
         run: |
@@ -273,7 +273,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Build the sdist and a wheel from it
         run: |
           uv build --sdist
@@ -311,7 +311,7 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Build the traced extensions
         run: uv --no-cache sync --locked --no-dev --group test --group interop --group coverage
         env:
