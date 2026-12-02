@@ -9,10 +9,10 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_C_VISIBILITY_PRESET hidden)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
-option(EMBERLYN_SYSTEM_AWS_LC "Link an installed AWS-LC instead of vendor/aws-lc" OFF)
-option(EMBERLYN_COVERAGE "Enable Cython line tracing for coverage" OFF)
+option(NGQUIC_SYSTEM_AWS_LC "Link an installed AWS-LC instead of vendor/aws-lc" OFF)
+option(NGQUIC_COVERAGE "Enable Cython line tracing for coverage" OFF)
 
-if(EMBERLYN_SYSTEM_AWS_LC)
+if(NGQUIC_SYSTEM_AWS_LC)
   find_package(aws-lc REQUIRED CONFIG)
   set(_tls_libraries AWS::ssl AWS::crypto)
   get_target_property(_tls_include AWS::crypto INTERFACE_INCLUDE_DIRECTORIES)
@@ -62,7 +62,7 @@ include(UseCython)
 # Source paths in the generated C, which coverage follows to the .pxi files,
 # stay relative to the project instead of the build directory.
 set(_cython_args --working "${CMAKE_CURRENT_SOURCE_DIR}")
-if(EMBERLYN_COVERAGE)
+if(NGQUIC_COVERAGE)
   list(APPEND _cython_args --directive linetrace=True)
 endif()
 
@@ -92,7 +92,7 @@ foreach(module IN LISTS _modules)
     # collide with AWS-LC's declarations.
     target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN)
   endif()
-  if(EMBERLYN_COVERAGE)
+  if(NGQUIC_COVERAGE)
     # Coverage's Cython plugin needs the legacy tracing backend on Python 3.13+.
     target_compile_definitions(
       ${target} PRIVATE CYTHON_TRACE=1 CYTHON_USE_SYS_MONITORING=0)
