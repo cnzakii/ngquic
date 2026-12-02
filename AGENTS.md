@@ -1,8 +1,8 @@
 # ngquic Repository Guidance
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) first: its setup, checks, code
-conventions and test rules apply to every change. This file adds what an
-agent needs beyond them.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first: its setup, checks, and code
+and test rules apply to every change. This file adds what an agent needs
+beyond them.
 
 ## Product Boundary
 
@@ -70,10 +70,17 @@ agent needs beyond them.
 - Read the affected implementation, its callers, tests, exports, stubs and
   configuration before editing. Establish the requested outcome and its
   non-goals before adding files or abstractions.
-- Open an issue or ask before adding public API or changing protocol
-  behavior, as CONTRIBUTING.md asks.
+- Ask before adding public API or changing protocol behavior; CONTRIBUTING.md
+  asks for an agreed issue before any pull request.
 - A Python contract changes in its runtime code, exports, stub, tests and
   changelog together.
+- Configuration is frozen dataclasses; events are Cython `cdef class` types
+  built in C. Times are monotonic `float` seconds on the caller's clock.
+- Name a test as its claim, assert the whole result, and use `pytest.raises`
+  with a `match`. Mark an unmet RFC requirement as a strict `xfail` with
+  `reason="RFC NNNN S.S: ..."`. A test that needs aioquic starts with
+  `pytest.importorskip("aioquic")`; allocation-failure tests need
+  `_testcapi`, which uv-managed interpreters lack.
 - Tests import shared helpers only from the support package, never from
   each other; fixtures live in `conftest.py`.
 - Verify platform-specific behavior on that platform. For a fix, break the
