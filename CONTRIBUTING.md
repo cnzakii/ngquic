@@ -49,7 +49,7 @@ uv run --locked pre-commit install
 
 The build compiles AWS-LC and ngtcp2 statically into `ngquic._core` and
 nghttp3 into `ngquic.h3._core`; pass
-`-C cmake.define.EMBERLYN_SYSTEM_AWS_LC=ON` to link a system AWS-LC instead.
+`-C cmake.define.NGQUIC_SYSTEM_AWS_LC=ON` to link a system AWS-LC instead.
 
 Run the checks that CI runs before you push:
 

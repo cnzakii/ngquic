@@ -1,5 +1,5 @@
-#ifndef EMBERLYN_GLUE_H
-#define EMBERLYN_GLUE_H
+#ifndef NGQUIC_GLUE_H
+#define NGQUIC_GLUE_H
 
 #ifdef _WIN32
 #  include <winsock2.h>
@@ -83,4 +83,4 @@ static inline void glue_set_crypto_callbacks(ngtcp2_callbacks *cb,
   cb->version_negotiation = ngtcp2_crypto_version_negotiation_cb;
 }
 
-#endif /* EMBERLYN_GLUE_H */
+#endif /* NGQUIC_GLUE_H */

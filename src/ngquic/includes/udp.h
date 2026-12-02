@@ -1,5 +1,5 @@
-#ifndef EMBERLYN_UDP_H
-#define EMBERLYN_UDP_H
+#ifndef NGQUIC_UDP_H
+#define NGQUIC_UDP_H
 
 /* UDP fast paths for a socket the caller owns: socket options, control
    messages, segmented sends and batched receives. */

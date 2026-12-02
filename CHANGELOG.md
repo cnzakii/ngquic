@@ -9,6 +9,9 @@ User-visible changes to ngquic are recorded here.
 - Docstrings now live in the type stubs, so editors such as Pyright and
   Pylance show them on hover and completion. `help()` on the compiled
   classes and functions shows their signatures only.
+- The CMake options for source builds are renamed `NGQUIC_SYSTEM_AWS_LC`
+  and `NGQUIC_COVERAGE`, after the package; the old `EMBERLYN_` names are
+  gone.
 
 ## [0.2.1] - 2026-11-28
 
