@@ -947,8 +947,10 @@ def test_requests_go_out_in_0rtt_with_a_resumed_session(h3_network):
 
 
 def test_rejected_0rtt_requests_can_be_sent_again(h3_network):
+    h3_network.server_transport = TransportConfig(active_connection_id_limit=3)
     ticket = resumable_ticket(h3_network)
-    h3_network.server_tls.early_data = False
+    # A limit below the one the ticket remembers rejects its 0-RTT.
+    h3_network.server_transport = None
     _respond(h3_network, body=b"late")
     client = h3_network.connect_h3(session_ticket=ticket)
     client.send_request(REQUEST, end_stream=True)

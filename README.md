@@ -240,9 +240,11 @@ they share connection IDs and native state, and their methods take no locks.
 Separate endpoints may run in parallel threads, including on free-threaded
 CPython: ngquic declares free-threading support, so importing it does not turn
 the GIL back on. A `TLSContext` may be shared by endpoints in different
-threads once it is configured; change its settings only before passing it to
-`connect()` or `accept()`. Configuration objects and events are immutable and
-may cross threads freely.
+threads once it is configured; once a connection uses it, its setters and
+loading methods raise `TLSContextInUseError`. Configuration objects and events are
+immutable and may cross threads freely. Endpoints that serve one address
+from several threads or processes need `EndpointConfig.instance_id`; see
+[Several endpoints on one address](https://ngquic.readthedocs.io/reference/connections/#several-endpoints-on-one-address).
 
 ## Performance
 

@@ -89,6 +89,17 @@ def test_pmtud_probes_set_the_probed_payload_sizes(server_tls, client_tls):
             "at most 8 versions",
         ),
         (EndpointConfig(secret=b"x" * 31), ValueError, "at least 32 bytes"),
+        (EndpointConfig(instance_id=65536), ValueError, "between 0 and 65535"),
+        (
+            EndpointConfig(stateless_reset=True),  # ty: ignore[invalid-argument-type]
+            TypeError,
+            r"None or a \(burst, per_second\) tuple",
+        ),
+        (
+            EndpointConfig(stateless_reset=(100, -1)),
+            ValueError,
+            "stateless_reset must be between 0",
+        ),
         (
             EndpointConfig(preferred_address="127.0.0.1"),  # ty: ignore[invalid-argument-type]
             TypeError,
@@ -107,6 +118,9 @@ def test_pmtud_probes_set_the_probed_payload_sizes(server_tls, client_tls):
         "no-versions",
         "too-many-versions",
         "short-secret",
+        "large-instance-id",
+        "stateless-reset-bool",
+        "negative-reset-rate",
         "preferred-address-type",
         "preferred-ipv6-family",
     ],

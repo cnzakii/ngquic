@@ -5,7 +5,7 @@ description: Transport and endpoint configuration, roles, versions and congestio
 
 # Configuration
 
-Configuration objects are immutable and validated when created. Pass a `TransportConfig` per connection and an `EndpointConfig` per endpoint.
+Configuration objects are immutable; an `Endpoint` or connection validates them when it is created. Pass a `TransportConfig` per connection and an `EndpointConfig` per endpoint.
 
 ## Transport and endpoint
 

@@ -8,7 +8,7 @@ from cpython.buffer cimport (
 )
 from cpython.bytes cimport PyBytes_FromStringAndSize
 from cpython.mem cimport PyMem_RawFree, PyMem_RawMalloc
-from libc.stdint cimport uint8_t, uint16_t
+from libc.stdint cimport uint8_t, uint16_t, uint32_t
 
 from .includes cimport ngtcp2 as ng
 from ._core cimport _AddressCache, _timestamp, _to_sockaddr, Endpoint
@@ -52,6 +52,7 @@ cdef extern from "udp.h" nogil:
         udp_received received[8]  # UDP_BATCH
 
     int udp_configure(int fd, bint connected, udp_state *state)
+    int udp_steer_by_instance(int fd, uint32_t count)
     bint udp_same_address(const udp_addr *a, const udp_addr *b)
     int udp_send(udp_state *state, int fd, const udp_message *message)
     int udp_receive(udp_state *state, udp_batch *batch, int fd)
@@ -247,6 +248,17 @@ cdef class UDPSocket:
                 if offset >= received.length:
                     break
         return list(ready)
+
+    def steer_by_instance(self, count):
+        cdef int rv
+
+        if count is True or count is False or not isinstance(count, int):
+            raise TypeError("count must be an integer")
+        if not 1 <= count <= 0xFFFF:
+            raise ValueError("count must be between 1 and 65535")
+        rv = udp_steer_by_instance(self._sock.fileno(), <uint32_t>count)
+        if rv != 0:
+            raise OSError(-rv, os.strerror(-rv))
 
     # ---- private
 

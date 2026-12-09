@@ -5,6 +5,7 @@ from ._core import (
     Connection,
     Endpoint,
     Incoming,
+    Misrouted,
     TLSContext,
     Transmit,
     ngtcp2_version,
@@ -51,6 +52,7 @@ from .exceptions import (
     QUICError,
     StreamLimitError,
     StreamStateError,
+    TLSContextInUseError,
     TLSError,
 )
 from .types import Address, ConnectionStats, PreferredAddress, TransportParameters
@@ -79,6 +81,7 @@ __all__ = [
     "HandshakeConfirmed",
     "Incoming",
     "InternalError",
+    "Misrouted",
     "NewTokenReceived",
     "PathDegrading",
     "PathRecovered",
@@ -98,6 +101,7 @@ __all__ = [
     "StreamWritable",
     "StreamsAvailable",
     "TLSContext",
+    "TLSContextInUseError",
     "TLSError",
     "Transmit",
     "TransportConfig",

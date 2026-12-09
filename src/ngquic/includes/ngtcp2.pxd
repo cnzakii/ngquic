@@ -117,6 +117,8 @@ cdef extern from "glue.h":
         NGTCP2_CRYPTO_MAX_REGULAR_TOKENLEN
 
     int NGTCP2_STATELESS_RESET_TOKENLEN
+    int NGTCP2_PKT_HANDSHAKE
+    int NGTCP2_PKT_RETRY
 
     ctypedef struct ngtcp2_cid:
         size_t datalen

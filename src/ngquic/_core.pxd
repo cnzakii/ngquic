@@ -30,6 +30,7 @@ cdef class _Stream
 cdef class _ScheduledStream
 cdef class Endpoint
 cdef class Incoming
+cdef class Misrouted
 cdef class BaseConnection
 cdef class Connection
 

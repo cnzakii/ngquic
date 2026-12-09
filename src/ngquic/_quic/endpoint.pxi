@@ -34,7 +34,11 @@ cdef class Endpoint:
             config.new_token_lifetime, "new_token_lifetime",
         )
         self._issue_tokens = config.issue_new_tokens
-        self._stateless_reset = config.stateless_reset
+        self._configure_stateless_reset(config.stateless_reset)
+        self._instance = (
+            -1 if config.instance_id is None
+            else <int>_uint(config.instance_id, "instance_id", 0xFFFF)
+        )
         if config.preferred_address is not None:
             _preferred_addr(config.preferred_address, &self._preferred_addr)
             self._has_preferred_addr = True
@@ -180,7 +184,17 @@ cdef class Endpoint:
                 if length >= <size_t>ng.NGTCP2_MAX_UDP_PAYLOAD_SIZE:
                     self._send_version_negotiation(&vc, remote_addr, local_addr)
                 return None
+            hd.type = 0
             if ng.ngtcp2_accept(&hd, packet, length) != 0:
+                # An Initial or 0-RTT packet names a connection ID its client
+                # chose; only the later types name one an endpoint issued.
+                if (
+                    hd.type == ng.NGTCP2_PKT_HANDSHAKE
+                    or hd.type == ng.NGTCP2_PKT_RETRY
+                ) and self._foreign(&vc):
+                    return self._misrouted(
+                        &vc, packet, length, remote_addr, local_addr, ecn, ts,
+                    )
                 return None
             return self._incoming(
                 &hd, key, packet, length, path, remote_addr, local_addr, ecn, ts,
@@ -194,8 +208,16 @@ cdef class Endpoint:
                 return self._deliver(
                     <BaseConnection>connection, packet, length, path, ecn, ts,
                 )
+        # Another endpoint holding the secret must not reset a connection it
+        # does not own (RFC 9000, section 21.11).
+        if self._foreign(&vc):
+            return self._misrouted(
+                &vc, packet, length, remote_addr, local_addr, ecn, ts,
+            )
         if self._stateless_reset:
-            self._send_stateless_reset(&vc, length, remote_addr, local_addr)
+            self._send_stateless_reset(
+                vc.dcid, vc.dcidlen, length, remote_addr, local_addr, ts,
+            )
         return None
 
     cdef BaseConnection _deliver(
@@ -273,6 +295,40 @@ cdef class Endpoint:
         self._undecided[key] = incoming
         return incoming
 
+    cdef void _issue_cid(self, ng.ngtcp2_cid *cid) noexcept:
+        """Fill ``cid`` with a new connection ID of this endpoint.
+
+        Random but for the instance in bytes 1 and 2; byte 0 stays free for
+        a key or configuration number, as in nghttpx and QUIC-LB.
+        """
+        _random_cid(cid, self._cid_len)
+        if self._instance >= 0:
+            cid.data[1] = self._instance >> 8
+            cid.data[2] = self._instance & 0xFF
+
+    cdef bint _foreign(self, const ng.ngtcp2_version_cid *vc) noexcept:
+        """Whether the destination connection ID names another instance."""
+        return (
+            self._instance >= 0
+            and vc.dcidlen == self._cid_len
+            and ((vc.dcid[1] << 8) | vc.dcid[2]) != self._instance
+        )
+
+    cdef Misrouted _misrouted(
+        self, const ng.ngtcp2_version_cid *vc, const uint8_t *packet, size_t length,
+        object remote_addr, object local_addr, uint8_t ecn, ng.ngtcp2_tstamp ts,
+    ):
+        cdef Misrouted misrouted = Misrouted.__new__(Misrouted)
+
+        misrouted._endpoint = self
+        misrouted._ts = ts
+        misrouted.instance = (vc.dcid[1] << 8) | vc.dcid[2]
+        misrouted.data = PyBytes_FromStringAndSize(<const char *>packet, length)
+        misrouted.remote_addr = remote_addr
+        misrouted.local_addr = local_addr
+        misrouted.ecn = ecn
+        return misrouted
+
     cdef bint _accepts(self, uint32_t version):
         cdef size_t i
 
@@ -296,9 +352,31 @@ cdef class Endpoint:
         if written > 0:
             self._queue(buffer, written, remote_addr, local_addr)
 
+    cdef int _configure_stateless_reset(self, object limit) except -1:
+        """Read ``EndpointConfig.stateless_reset`` into the token bucket."""
+        cdef uint64_t per_second
+
+        if limit is None:
+            self._stateless_reset = False
+            return 0
+        if not isinstance(limit, tuple) or len(limit) != 2:
+            raise TypeError(
+                "stateless_reset must be None or a (burst, per_second) tuple"
+            )
+        self._stateless_reset = True
+        self._reset_burst = _uint(limit[0], "stateless_reset", <uint64_t>-1)
+        per_second = _uint(limit[1], "stateless_reset", <uint64_t>-1)
+        # A whole number of nanoseconds per reset; a rate above one per
+        # nanosecond refills at that.
+        self._reset_interval = (
+            0 if per_second == 0
+            else max(<uint64_t>_NANOSECONDS // per_second, 1)
+        )
+        self._reset_credit = self._reset_burst
+
     cdef int _send_stateless_reset(
-        self, ng.ngtcp2_version_cid *vc, size_t received, object remote_addr,
-        object local_addr,
+        self, const uint8_t *dcid, size_t dcidlen, size_t received,
+        object remote_addr, object local_addr, ng.ngtcp2_tstamp ts,
     ) except -1:
         cdef ng.ngtcp2_cid cid
         cdef ng.ngtcp2_stateless_reset_token token
@@ -306,14 +384,30 @@ cdef class Endpoint:
         cdef uint8_t buffer[64]
         cdef size_t random_len
         cdef ng.ngtcp2_ssize written
+        cdef uint64_t earned
 
         # A reset must be shorter than what triggered it so two endpoints
         # cannot reset each other forever (RFC 9000, section 10.3.3).
         if received < self._cid_len + 22:
             return 0
+        # Packets nobody owns cost a sender nothing: answer a burst, then at
+        # the configured rate (RFC 9000, section 10.3.3 lets resets be limited).
+        if self._reset_credit == self._reset_burst:
+            self._reset_counted = ts
+        elif self._reset_interval and ts > self._reset_counted:
+            earned = (ts - self._reset_counted) // self._reset_interval
+            if earned >= self._reset_burst - self._reset_credit:
+                self._reset_credit = self._reset_burst
+                self._reset_counted = ts
+            else:
+                self._reset_credit += earned
+                self._reset_counted += earned * self._reset_interval
+        if self._reset_credit == 0:
+            return 0
+        self._reset_credit -= 1
         random_len = min(received - ng.NGTCP2_STATELESS_RESET_TOKENLEN - 2, 26)
-        cid.datalen = vc.dcidlen
-        memcpy(cid.data, vc.dcid, vc.dcidlen)
+        cid.datalen = dcidlen
+        memcpy(cid.data, dcid, dcidlen)
         if ng.ngtcp2_crypto_generate_stateless_reset_token(
             token.data, <const uint8_t *>PyBytes_AS_STRING(self._secret),
             len(self._secret), &cid,
@@ -385,7 +479,7 @@ cdef class Incoming:
         cdef Endpoint endpoint = self._endpoint
 
         self._decide()
-        _random_cid(&scid, endpoint._cid_len)
+        endpoint._issue_cid(&scid)
         token_len = ng.ngtcp2_crypto_generate_retry_token2(
             token, <const uint8_t *>PyBytes_AS_STRING(endpoint._secret),
             len(endpoint._secret), self._hd.version, &self._remote.sa,
@@ -419,6 +513,36 @@ cdef class Incoming:
         return (
             f"Incoming(remote_addr={self.remote_addr!r}, version={self.version!r}, "
             f"remote_address_validated={self.remote_address_validated})"
+        )
+
+
+cdef class Misrouted:
+    # Fields are declared in endpoint.pxd.
+
+    def __init__(self):
+        raise TypeError("Misrouted objects come from Endpoint.receive_datagram()")
+
+    def reset(self):
+        cdef Endpoint endpoint = self._endpoint
+        cdef const uint8_t *packet = <const uint8_t *>PyBytes_AS_STRING(self.data)
+
+        if self._decided:
+            raise ConnectionStateError("this datagram was already answered")
+        self._decided = True
+        # What the endpoint does for a packet of its own it cannot place:
+        # only a short header packet is reset, whose connection ID follows
+        # its first byte.
+        if endpoint._stateless_reset and not packet[0] & 0x80:
+            endpoint._send_stateless_reset(
+                packet + 1, endpoint._cid_len, len(self.data), self.remote_addr,
+                self.local_addr, self._ts,
+            )
+
+    def __repr__(self):
+        return (
+            f"Misrouted(instance={self.instance}, size={len(self.data)}, "
+            f"remote_addr={self.remote_addr!r}, local_addr={self.local_addr!r}, "
+            f"ecn={self.ecn})"
         )
 
 

@@ -25,12 +25,14 @@ def test_rejecting_early_data_releases_the_payload(network, h3_network, use_h3):
     link = h3_network if use_h3 else network
     config = H3Config() if use_h3 else None
     link.server_tls.early_data = True
+    link.server_transport = TransportConfig(active_connection_id_limit=3)
     first = link.open(h3=config)
     link.run(lambda: link.events_of(first, SessionTicketReceived))
     ticket = link.events_of(first, SessionTicketReceived)[0].ticket
     first.close()
     link.run(lambda: first.state is ConnectionState.CLOSED)
-    link.server_tls.early_data = False
+    # A limit below the one the ticket remembers rejects its 0-RTT.
+    link.server_transport = None
     client = link.open(h3=config, session_ticket=ticket)
     payload = bytes(bytearray(64 * 1024))
     references = sys.getrefcount(payload)

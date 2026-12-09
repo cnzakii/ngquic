@@ -25,7 +25,19 @@ class TLSContext:
     """TLS 1.3 settings shared by many connections.
 
     Method names and meanings follow ``ssl.SSLContext``. Configure a context
-    before handing it to connections; later changes reach new connections.
+    before handing it to connections: once a connection uses it, every
+    setter and method below raises ``TLSContextInUseError``. From then on endpoints on
+    any number of threads may share it. Each context encrypts session
+    tickets with keys of its own, so servers in one process share one
+    context for a ticket issued by one endpoint to resume at another.
+    Tickets do not resume in another process: after a restart, clients
+    fall back to a full handshake.
+
+    To change a server's certificate, configure a new context and pass it to
+    ``Incoming.accept()``; tickets issued with the old context then no
+    longer resume. To keep them valid, accept every connection with one
+    context that has ``defer_certificate_selection`` on, and pass the new
+    certificate's context to ``Connection.select_tls_context()``.
 
     Args:
         role: Whether the context starts or accepts connections.
@@ -84,6 +96,7 @@ class TLSContext:
 
         Raises:
             TLSError: If a file cannot be read or the key does not match.
+            TLSContextInUseError: If a connection already uses the context.
         """
 
     def load_verify_locations(
@@ -102,6 +115,7 @@ class TLSContext:
         Raises:
             TypeError: If no source is given.
             TLSError: If a source cannot be read.
+            TLSContextInUseError: If a connection already uses the context.
         """
 
     def load_default_certs(self, purpose: ssl.Purpose = ...) -> None:
@@ -117,6 +131,7 @@ class TLSContext:
 
         Raises:
             TypeError: If ``purpose`` is not an ``ssl.Purpose``.
+            TLSContextInUseError: If a connection already uses the context.
         """
 
     def set_default_verify_paths(self) -> None:
@@ -125,6 +140,9 @@ class TLSContext:
         These are ``SSL_CERT_FILE`` and ``SSL_CERT_DIR`` when set, otherwise
         the defaults of the OpenSSL Python was built with, as
         ``ssl.get_default_verify_paths()`` reports; missing ones are skipped.
+
+        Raises:
+            TLSContextInUseError: If a connection already uses the context.
         """
 
     def set_alpn_protocols(self, protocols: Iterable[str]) -> None:
@@ -134,6 +152,7 @@ class TLSContext:
 
         Raises:
             ValueError: If a protocol is empty or longer than 255 bytes.
+            TLSContextInUseError: If a connection already uses the context.
         """
 
     def set_groups(self, groups: Iterable[str]) -> None:
@@ -141,6 +160,7 @@ class TLSContext:
 
         Raises:
             TLSError: If a group is unknown.
+            TLSContextInUseError: If a connection already uses the context.
         """
 
 @final
@@ -169,7 +189,10 @@ class Endpoint:
     """Routes datagrams of one local address to their connections.
 
     Both clients and servers use an endpoint. Drive an endpoint and all of its
-    connections from one thread or task at a time.
+    connections from one thread or task at a time. Several endpoints, each
+    on its own thread or in its own process, may serve one address when they
+    share ``EndpointConfig.secret`` and each has its own
+    ``EndpointConfig.instance_id``.
 
     Args:
         local_addr: Address the datagrams arrive at and leave from, port
@@ -264,7 +287,7 @@ class Endpoint:
         *,
         local_addr: Address | None = None,
         ecn: int = 0,
-    ) -> BaseConnection | Incoming | None:
+    ) -> BaseConnection | Incoming | Misrouted | None:
         """Process a UDP payload that arrived from ``remote_addr``.
 
         Args:
@@ -277,15 +300,21 @@ class Endpoint:
         Returns:
             The connection that consumed it, whose next ``events()`` raises
             ``InternalError`` if a protocol callback failed and dropped it;
-            an ``Incoming`` connection attempt to accept or refuse; or
-            ``None`` if it was dropped, answered statelessly, or belongs to
-            an ``Incoming`` already returned and not yet decided (a
-            retransmitted Initial or 0-RTT), which then processes it on
-            ``accept()``.
+            an ``Incoming`` connection attempt to accept or refuse; a
+            ``Misrouted`` datagram of another instance, only with
+            ``EndpointConfig.instance_id`` set; or ``None`` if it was
+            dropped, answered statelessly, or belongs to an ``Incoming``
+            already returned and not yet decided (a retransmitted Initial or
+            0-RTT), which then processes it on ``accept()``.
         """
 
     def datagrams_to_send(self) -> list[Transmit]:
-        """Return stateless replies: Version Negotiation, Retry, refusals and resets."""
+        """Return stateless replies: Version Negotiation, Retry, refusals and resets.
+
+        Stateless resets stay within the token bucket of
+        ``EndpointConfig.stateless_reset``, on the clock passed to
+        ``receive_datagram()`` and ``UDPSocket.receive_into()``.
+        """
 
 @final
 class Incoming:
@@ -352,6 +381,61 @@ class Incoming:
 
     def ignore(self) -> None:
         """Drop the attempt without answering."""
+
+@final
+class Misrouted:
+    """A datagram for a connection of another endpoint sharing the address.
+
+    Its connection ID names an ``EndpointConfig.instance_id`` other than the
+    receiving endpoint's. Pass it to the endpoint of ``instance``, on the
+    thread or in the process that drives it::
+
+        owner.receive_datagram(
+            misrouted.data,
+            misrouted.remote_addr,
+            now,
+            local_addr=misrouted.local_addr,
+            ecn=misrouted.ecn,
+        )
+
+    When ``instance`` is known to be gone, call ``reset()`` so its clients
+    learn at once. Doing nothing drops the datagram, as a network may: do
+    that when ``instance`` cannot be reached, or when its state is unknown.
+    Anyone can write an instance into a packet, so the owner treats it as
+    any datagram from the network.
+
+    Attributes:
+        instance: The ``instance_id`` the connection ID names.
+        data: The UDP payload.
+        remote_addr: Address it came from.
+        local_addr: Local address it arrived at.
+        ecn: ECN bits from the IP header.
+    """
+
+    @property
+    def instance(self) -> int: ...
+    @property
+    def data(self) -> bytes: ...
+    @property
+    def remote_addr(self) -> Address: ...
+    @property
+    def local_addr(self) -> Address: ...
+    @property
+    def ecn(self) -> int: ...
+    def reset(self) -> None:
+        """Answer as the receiving endpoint answers a packet of its own.
+
+        For when ``instance`` is known to be gone, as an old process that
+        exited after a graceful restart: its connections are gone too, and
+        a reset tells their clients at once instead of after their idle
+        timeout. The endpoint queues a stateless reset for a short header
+        packet when ``EndpointConfig.stateless_reset`` is set and its limit
+        allows, and nothing for a long header packet. Call it on the thread
+        that drives the endpoint that returned this object.
+
+        Raises:
+            ConnectionStateError: If this datagram was already answered.
+        """
 
 class BaseConnection:
     """What every QUIC connection offers, whatever runs on its streams.

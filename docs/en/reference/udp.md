@@ -14,6 +14,8 @@ it.
 
     The module is built on Linux and macOS only. On Windows, `import ngquic.udp`
     raises `ImportError`; use your event loop's datagram transport instead.
+    `UDPSocket.steer_by_instance()` works on Linux only: on macOS it raises
+    `OSError`, and type checkers do not show it there.
 
 ::: ngquic.udp.UDPSocket
 

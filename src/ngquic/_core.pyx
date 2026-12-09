@@ -78,6 +78,7 @@ from .exceptions import (
     InternalError,
     StreamLimitError,
     StreamStateError,
+    TLSContextInUseError,
     TLSError,
 )
 from .types import ConnectionStats, PreferredAddress, TransportParameters

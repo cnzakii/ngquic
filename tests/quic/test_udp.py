@@ -13,8 +13,10 @@ import pytest
 from ngquic import (
     ConnectionState,
     Endpoint,
+    EndpointConfig,
     Incoming,
     InternalError,
+    Misrouted,
     StreamDataReceived,
     TransportConfig,
 )
@@ -704,3 +706,183 @@ def test_a_failed_callback_surfaces_in_that_connections_events_only(link):
         broken.events()
     assert isinstance(raised.value.__cause__, RuntimeError)
     assert broken.state is ConnectionState.CLOSED
+
+
+def _names_instance(instance, long=False):
+    """A packet whose destination connection ID names ``instance``."""
+    header = b"\xc0\x00\x00\x00\x01\x12" if long else b"\x40"
+    return header + bytes([0xAA, instance >> 8, instance & 0xFF]) + bytes(60)
+
+
+def test_receive_into_returns_a_misrouted_datagram():
+    with _bind(LOOPBACK_V4) as send, _bind(LOOPBACK_V4) as recv:
+        endpoint = Endpoint(recv.getsockname(), EndpointConfig(instance_id=1))
+        send.sendto(_names_instance(2), recv.getsockname())
+        assert select.select([recv], [], [], 1.0)[0]
+
+        [misrouted] = UDPSocket(recv).receive_into(endpoint, time.monotonic())
+        source = send.getsockname()
+
+    assert isinstance(misrouted, Misrouted)
+    assert (
+        misrouted.instance,
+        misrouted.data,
+        misrouted.remote_addr,
+        misrouted.local_addr,
+    ) == (2, _names_instance(2), source, endpoint.local_addr)
+
+
+def _reuseport_group(count):
+    """Sockets sharing a port, in the order they joined its group."""
+    group, address = [], (LOOPBACK_V4, 0)
+    for _ in range(count):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        group.append(sock)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+        sock.bind(address)
+        address = sock.getsockname()
+    return group
+
+
+@pytest.fixture
+def group():
+    group = _reuseport_group(4)
+    yield group
+    for sock in group:
+        sock.close()
+
+
+_LINUX_ONLY = "SO_ATTACH_REUSEPORT_CBPF steers a group on Linux only"
+
+
+@pytest.mark.parametrize("long", [False, True], ids=["short-header", "long-header"])
+def test_a_steered_group_delivers_a_packet_to_the_socket_of_its_instance(group, long):
+    if sys.platform != "linux":
+        pytest.skip(_LINUX_ONLY)
+    instances = [0, 1, 2, 3, 4, 6, 259, 65535]
+    # Any socket of the group attaches the program for all of them.
+    UDPSocket(group[2]).steer_by_instance(4)
+    places = []
+
+    for instance in instances:
+        # A new source port each time: the kernel's own choice would vary.
+        with _bind(LOOPBACK_V4) as send:
+            send.sendto(_names_instance(instance, long), group[0].getsockname())
+            [ready] = select.select(group, [], [], 1.0)[0]
+            assert ready.recv(100) == _names_instance(instance, long)
+            places.append(group.index(ready))
+
+    assert places == [instance % 4 for instance in instances]
+
+
+def test_a_steered_connection_stays_at_its_endpoint_when_the_client_rebinds(
+    group, server_tls, client_tls
+):
+    if sys.platform != "linux":
+        pytest.skip(_LINUX_ONLY)
+    ios = [UDPSocket(sock) for sock in group]
+    ios[0].steer_by_instance(4)
+    endpoints = [
+        # Any instance_id with instance_id % 4 == k for the k-th socket.
+        Endpoint(
+            sock.getsockname(), EndpointConfig(secret=bytes(32), instance_id=8 + k)
+        )
+        for k, sock in enumerate(group)
+    ]
+    arrived, servers, received = [], {}, []
+
+    def exchange(sock, until):
+        """Drive the client through ``sock`` and the group until ``until()``."""
+        io, deadline = UDPSocket(sock), time.monotonic() + 2.0
+        while not until():
+            assert time.monotonic() < deadline, "the group did not settle"
+            now = time.monotonic()
+            for connection, out in [(client, io), *servers.items()]:
+                if (timer := connection.get_timer()) is not None and timer <= now:
+                    connection.handle_timer(now)
+                for transmit in connection.datagrams_to_send(now, gso=out.gso):
+                    out.send(transmit)
+            select.select([sock, *group], [], [], 0.01)
+            for place, (server_io, endpoint) in enumerate(
+                zip(ios, endpoints, strict=True)
+            ):
+                for item in server_io.receive_into(endpoint, time.monotonic()):
+                    arrived.append((place, type(item).__name__))
+                    if isinstance(item, Incoming):
+                        servers[item.accept(tls=server_tls)] = server_io
+            for server in servers:
+                received.extend(
+                    event.data
+                    for event in server.events()
+                    if isinstance(event, StreamDataReceived)
+                )
+            # The client does not see the rebinding: its address stays.
+            for datagram in io.receive():
+                client_endpoint.receive_datagram(
+                    datagram.data, datagram.remote_addr, time.monotonic()
+                )
+            client.events()
+
+    with _bind(LOOPBACK_V4) as first, _bind(LOOPBACK_V4) as rebound:
+        client_endpoint = Endpoint(first.getsockname())
+        client = client_endpoint.connect(
+            group[0].getsockname(),
+            time.monotonic(),
+            tls=client_tls,
+            server_name="localhost",
+        )
+        exchange(
+            first,
+            lambda: (
+                client.state is ConnectionState.ESTABLISHED
+                and [server.state for server in servers]
+                == [ConnectionState.ESTABLISHED]
+            ),
+        )
+        [server] = servers
+        client.send_stream_data(client.open_stream(), b"moved", end_stream=True)
+        exchange(
+            rebound,
+            lambda: received and server.remote_addr == rebound.getsockname(),
+        )
+
+    assert received == [b"moved"]
+    assert len({place for place, _ in arrived}) == 1
+    assert {kind for _, kind in arrived} == {"Incoming", "Connection"}
+
+
+def test_steering_needs_a_reuseport_socket():
+    if sys.platform != "linux":
+        pytest.skip(_LINUX_ONLY)
+    with _bind(LOOPBACK_V4) as sock, pytest.raises(OSError) as raised:
+        UDPSocket(sock).steer_by_instance(2)
+
+    assert raised.value.errno == errno.EINVAL
+
+
+def test_steering_is_unsupported_outside_linux(group):
+    if sys.platform == "linux":
+        pytest.skip("Linux steers a group; this covers the other systems")
+    # The stub declares the method on Linux only, so look it up by name.
+    steer = getattr(UDPSocket(group[0]), "steer_by_instance")  # noqa: B009
+
+    with pytest.raises(OSError, match="not supported") as raised:
+        steer(4)
+
+    assert raised.value.errno == errno.EOPNOTSUPP
+
+
+@pytest.mark.parametrize(
+    ("count", "error", "match"),
+    [
+        (0, ValueError, "between 1 and 65535"),
+        (65536, ValueError, "between 1 and 65535"),
+        (2.0, TypeError, "must be an integer"),
+        (True, TypeError, "must be an integer"),
+    ],
+)
+def test_steer_by_instance_rejects_an_invalid_count(group, count, error, match):
+    if sys.platform != "linux":
+        pytest.skip(_LINUX_ONLY)
+    with pytest.raises(error, match=match):
+        UDPSocket(group[0]).steer_by_instance(count)

@@ -297,7 +297,7 @@ cdef int _get_new_connection_id(
 
     try:
         while True:
-            _random_cid(cid, length)
+            endpoint._issue_cid(cid)
             key = _cid_key(cid.data, cid.datalen)
             if key not in endpoint._cids:
                 break

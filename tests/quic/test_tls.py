@@ -12,9 +12,11 @@ from ngquic import (
     ErrorCode,
     HandshakeCompleted,
     PeerCertificateReceived,
+    QUICError,
     Role,
     SessionTicketReceived,
     TLSContext,
+    TLSContextInUseError,
     TLSError,
     ngtcp2_version,
     tls_version,
@@ -439,3 +441,86 @@ def test_verify_peer_certificate_requires_a_pending_verification(network):
 
 def test_library_versions_name_the_bundled_releases():
     assert (ngtcp2_version(), tls_version().split()[0]) == ("1.26.0", "AWS-LC")
+
+
+_CHANGES = {
+    "verify_mode": lambda tls, certificates: setattr(
+        tls, "verify_mode", ssl.CERT_OPTIONAL
+    ),
+    "check_hostname": lambda tls, certificates: setattr(tls, "check_hostname", False),
+    "keylog_filename": lambda tls, certificates: setattr(tls, "keylog_filename", None),
+    "early_data": lambda tls, certificates: setattr(tls, "early_data", True),
+    "num_tickets": lambda tls, certificates: setattr(tls, "num_tickets", 1),
+    "defer_certificate_selection": lambda tls, certificates: setattr(
+        tls, "defer_certificate_selection", True
+    ),
+    "defer_peer_verification": lambda tls, certificates: setattr(
+        tls, "defer_peer_verification", True
+    ),
+    "load_cert_chain": lambda tls, certificates: tls.load_cert_chain(
+        certificates.cert, certificates.key
+    ),
+    "load_verify_locations": lambda tls, certificates: tls.load_verify_locations(
+        cafile=certificates.ca
+    ),
+    "load_default_certs": lambda tls, certificates: tls.load_default_certs(),
+    "set_default_verify_paths": lambda tls, certificates: (
+        tls.set_default_verify_paths()
+    ),
+    "set_alpn_protocols": lambda tls, certificates: tls.set_alpn_protocols([ALPN]),
+    "set_groups": lambda tls, certificates: tls.set_groups(["X25519"]),
+}
+
+
+@pytest.mark.parametrize("change", _CHANGES.values(), ids=_CHANGES)
+def test_a_context_a_connection_uses_refuses_changes(network, certificates, change):
+    client = network.connect()
+    network.run(lambda: network.events_of(client, HandshakeCompleted))
+
+    with pytest.raises(
+        TLSContextInUseError, match="cannot change once a connection uses it"
+    ):
+        change(network.server_tls, certificates)
+
+
+def test_a_context_in_use_error_escapes_handlers_for_failed_loading(network):
+    network.connect()
+
+    # A handler for unreadable certificate files must not hide the mistake.
+    with pytest.raises(
+        QUICError, match="cannot change once a connection uses it"
+    ) as caught:
+        try:
+            network.client_tls.set_groups(["X25519"])
+        except OSError:
+            pytest.fail("a handler for OSError caught the change")
+    assert type(caught.value) is TLSContextInUseError
+
+
+def test_connecting_is_what_ends_a_client_contexts_configuration(network):
+    network.client_tls.set_groups(["X25519"])
+    network.connect()
+
+    with pytest.raises(
+        TLSContextInUseError, match="cannot change once a connection uses it"
+    ):
+        network.client_tls.set_groups(["X25519"])
+
+
+def test_a_context_selected_for_a_connection_refuses_changes(
+    deferring_server_tls, server_tls, client_tls
+):
+    network = Network(server_tls=deferring_server_tls, client_tls=client_tls)
+    network.on_event = lambda connection, event: (
+        connection.select_tls_context(server_tls, network.now)
+        if isinstance(event, ClientHelloReceived)
+        else None
+    )
+    server_tls.early_data = True
+    client = network.connect()
+    network.run(lambda: network.events_of(client, HandshakeCompleted))
+
+    with pytest.raises(
+        TLSContextInUseError, match="cannot change once a connection uses it"
+    ):
+        server_tls.early_data = False

@@ -184,7 +184,10 @@ closing and draining periods and all timers run on the clock you pass in.
 
 Your program owns everything that touches the system: sockets, the event loop,
 DNS, where certificates come from, and application timeouts. Drive an
-`Endpoint` and its connections from one thread at a time.
+`Endpoint` and its connections from one thread at a time. To serve one
+address from several threads or processes, give each its own endpoint, as
+[Several endpoints on one address](../reference/connections.md#several-endpoints-on-one-address)
+describes.
 
 ## Next steps
 

@@ -5,7 +5,7 @@ description: 传输配置与端点配置、角色、版本和拥塞控制。
 
 # 配置
 
-配置对象在创建时校验，之后不可修改。`TransportConfig` 按连接传入，`EndpointConfig` 按 `Endpoint` 传入。
+配置对象不可修改，由 `Endpoint` 或连接在创建时校验。`TransportConfig` 按连接传入，`EndpointConfig` 按 `Endpoint` 传入。
 
 ## 传输配置与端点配置 {#transport-and-endpoint}
 

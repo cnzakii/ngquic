@@ -135,13 +135,35 @@ class EndpointConfig:
             from 8 to 20 bytes.
         secret: Key for address validation tokens and stateless reset
             tokens, at least 32 bytes. Endpoints that share a load-balanced
-            address must share it; ``None`` generates one per endpoint.
+            address must share it, and each of them must then set
+            ``instance_id`` or set ``stateless_reset`` to ``None``:
+            otherwise one resets the connections of another (RFC 9000,
+            section 21.11).
+            ``None`` generates one per endpoint.
+        instance_id: Number from 0 to 65535 that tells this endpoint from
+            the others sharing its address and ``secret``, unique among
+            those alive at once, the old and new processes of a graceful
+            restart included. Every connection ID this endpoint issues
+            carries it unencrypted, so a packet for a connection of another
+            instance comes back as ``Misrouted`` instead of being answered
+            with a stateless reset. An observer can tell which endpoint
+            serves a connection, not which connection it is. ``None`` issues
+            fully random connection IDs.
         retry_token_lifetime: Seconds a Retry token stays valid.
         new_token_lifetime: Seconds a NEW_TOKEN token stays valid.
         issue_new_tokens: Whether servers send NEW_TOKEN after the handshake
             so clients can skip address validation next time.
-        stateless_reset: Whether to answer packets for unknown connections
-            with a stateless reset.
+        stateless_reset: Token bucket ``(burst, per_second)`` for the
+            stateless resets that answer packets of unknown connections,
+            as ``glitch_rate_limit`` is: up to ``burst`` resets at once,
+            refilled by ``per_second`` each second, shared by every peer of
+            the endpoint and counted on the clock passed to
+            ``receive_datagram()`` and ``receive_into()``. Past the limit,
+            such packets are dropped unanswered. The default is that of
+            ngtcp2's example server and nghttpx; raise ``per_second`` if
+            many clients must learn at once that a restart lost their
+            connections. ``None`` sends no stateless resets: use it on
+            endpoints that share ``secret`` without an ``instance_id``.
         preferred_address: Addresses servers ask clients to migrate to.
     """
 
@@ -149,8 +171,9 @@ class EndpointConfig:
     available_versions: tuple[Version, ...] | None = None
     connection_id_length: int = 18
     secret: bytes | None = None
+    instance_id: int | None = None
     retry_token_lifetime: float = 10.0
     new_token_lifetime: float = 86400.0
     issue_new_tokens: bool = True
-    stateless_reset: bool = True
+    stateless_reset: tuple[int, int] | None = (100, 1)
     preferred_address: PreferredAddress | None = None

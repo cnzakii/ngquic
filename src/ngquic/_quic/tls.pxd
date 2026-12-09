@@ -12,6 +12,9 @@ cdef class TLSContext:
     cdef bint _early_data
     cdef bint _defer_selection
     cdef bint _defer_verification
+    # A connection has used it: handshakes on any thread read its settings.
+    cdef bint _used
 
+    cdef int _configurable(self) except -1
     cdef int _add_pem(self, bytes data) except -1
     cdef int _add_der(self, bytes data) except -1

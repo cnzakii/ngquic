@@ -21,6 +21,8 @@ API 用法有误时，方法抛出下列异常。网络上出现的问题不会�
 
 ::: ngquic.TLSError
 
+::: ngquic.TLSContextInUseError
+
 ::: ngquic.InternalError
 
 ## 错误码 {#codes}

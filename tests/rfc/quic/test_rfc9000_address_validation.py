@@ -9,9 +9,9 @@ pytest.importorskip("aioquic")
 
 from aioquic.buffer import Buffer
 from aioquic.quic.packet import QuicPacketType, pull_quic_header
-from support.network import CLIENT_ADDR, SERVER_ADDR
+from support.network import ALPN, CLIENT_ADDR, SERVER_ADDR
 
-from ngquic import Incoming, NewTokenReceived
+from ngquic import Incoming, NewTokenReceived, Role, TLSContext
 
 
 def test_client_sends_a_full_sized_initial_at_its_first_probe_timeout(network):
@@ -84,7 +84,9 @@ def test_server_handshake_respects_the_unvalidated_address_budget(
     first = network.connect()
     network.run(lambda: network.events_of(first, NewTokenReceived))
     [issued] = network.events_of(first, NewTokenReceived)
-    network.server_tls.load_cert_chain(chain, certificates.key)
+    long_chain = TLSContext(Role.SERVER)
+    long_chain.load_cert_chain(chain, certificates.key)
+    long_chain.set_alpn_protocols([ALPN])
     client = network.connect()
     [initial] = client.datagrams_to_send(network.now, max_datagrams=1)
     validated_client = network.connect(token=issued.token)
@@ -95,7 +97,7 @@ def test_server_handshake_respects_the_unvalidated_address_budget(
             transmit.data, CLIENT_ADDR, network.now
         )
         assert isinstance(attempt, Incoming)
-        server = attempt.accept(tls=network.server_tls)
+        server = attempt.accept(tls=long_chain)
         assert server is not None
         return sum(len(d.data) for d in server.datagrams_to_send(network.now))
 
