@@ -21,6 +21,7 @@
 #include <netinet/ip.h>
 #include <arpa/inet.h>
 #ifdef __linux__
+#  include <linux/filter.h>
 #  include <sys/utsname.h>
 #endif
 
@@ -37,6 +38,9 @@
 #  endif
 #  ifndef UDP_GRO
 #    define UDP_GRO 104
+#  endif
+#  ifndef SO_ATTACH_REUSEPORT_CBPF
+#    define SO_ATTACH_REUSEPORT_CBPF 51
 #  endif
 #endif
 
@@ -265,6 +269,40 @@ static int udp_configure(int fd, int connected, udp_state *state) {
   }
 #endif
   return 0;
+}
+
+/* Have the SO_REUSEPORT group of fd deliver each datagram to the socket whose
+   place in the group is the instance in its destination connection ID
+   (Endpoint._issue_cid), modulo count; 0 or -errno. The program sees the UDP
+   payload: the connection ID follows the first byte of a short header and
+   the 6 bytes before it in a long one. A client's first Initial names a
+   random one, which spreads new connections and keeps each one's
+   retransmissions together. A place past the group's size leaves the choice
+   to the kernel; a payload too short to read, never a QUIC packet, ends the
+   program with 0 and goes to the first socket. */
+static int udp_steer_by_instance(int fd, uint32_t count) {
+#ifdef __linux__
+  struct sock_filter code[] = {
+    BPF_STMT(BPF_LD | BPF_B | BPF_ABS, 0),
+    BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, 0x80, 0, 2),
+    BPF_STMT(BPF_LD | BPF_H | BPF_ABS, 6 + 1),
+    BPF_JUMP(BPF_JMP | BPF_JA, 1, 0, 0),
+    BPF_STMT(BPF_LD | BPF_H | BPF_ABS, 1 + 1),
+    BPF_STMT(BPF_ALU | BPF_MOD | BPF_K, count),
+    BPF_STMT(BPF_RET | BPF_A, 0),
+  };
+  struct sock_fprog program = {sizeof(code) / sizeof(code[0]), code};
+
+  if (setsockopt(fd, SOL_SOCKET, SO_ATTACH_REUSEPORT_CBPF, &program,
+                 sizeof(program)) != 0) {
+    return -errno;
+  }
+  return 0;
+#else
+  (void)fd;
+  (void)count;
+  return -EOPNOTSUPP;
+#endif
 }
 
 /* Whether two addresses name the same host, port and IPv6 scope. */

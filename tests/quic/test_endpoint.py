@@ -1,5 +1,6 @@
 import ssl
 from pathlib import Path
+from typing import cast
 
 import pytest
 from support.network import CLIENT_ADDR, SERVER_ADDR, Network
@@ -16,7 +17,10 @@ from ngquic import (
     HandshakeCompleted,
     HandshakeConfirmed,
     Incoming,
+    Misrouted,
     NewTokenReceived,
+    PathValidated,
+    PreferredAddress,
     Role,
     SessionTicketReceived,
     StreamDataReceived,
@@ -144,7 +148,7 @@ def test_unknown_version_gets_version_negotiation():
 
 
 def test_garbage_datagram_is_dropped_quietly():
-    endpoint = Endpoint(SERVER_ADDR, EndpointConfig(stateless_reset=False))
+    endpoint = Endpoint(SERVER_ADDR, EndpointConfig(stateless_reset=None))
 
     assert endpoint.receive_datagram(b"\x00garbage", CLIENT_ADDR, 1.0) is None
     assert endpoint.datagrams_to_send() == []
@@ -428,3 +432,304 @@ def test_a_retransmitted_initial_joins_the_undecided_attempt(server_tls, client_
 
     assert again is None
     assert endpoint.connections == 1
+
+
+SECRET = bytes(range(32))
+
+
+def _instance(number, **options):
+    """The configuration of one of several endpoints sharing an address."""
+    return EndpointConfig(secret=SECRET, instance_id=number, **options)
+
+
+def _short_packet(instance, size=64):
+    """A short header packet naming a connection ID ``instance`` could issue."""
+    return bytes([0x40, 0xAA, instance >> 8, instance & 0xFF]) + bytes(size - 4)
+
+
+def _owned_by(network, instance):
+    """A confirmed client of the network's server, which is ``instance``."""
+    network.server_endpoint = Endpoint(SERVER_ADDR, _instance(instance))
+    client = network.connect()
+    network.run(lambda: network.events_of(client, HandshakeConfirmed))
+    # Past the handshake's acknowledgments and pacing: the next datagram
+    # carries what the test sends.
+    network.advance(1.0)
+    return client
+
+
+def test_a_packet_for_another_instance_is_handed_back_for_its_owner(network):
+    client = _owned_by(network, 1)
+    other = Endpoint(SERVER_ADDR, _instance(0))
+    client.send_stream_data(client.open_stream(), b"moved", end_stream=True)
+    [transmit] = client.datagrams_to_send(network.now)
+
+    misrouted = other.receive_datagram(transmit.data, CLIENT_ADDR, network.now, ecn=2)
+
+    assert isinstance(misrouted, Misrouted)
+    assert (
+        misrouted.instance,
+        misrouted.data,
+        misrouted.remote_addr,
+        misrouted.local_addr,
+        misrouted.ecn,
+    ) == (1, transmit.data, CLIENT_ADDR, SERVER_ADDR, 2)
+    assert (
+        network.server_endpoint.receive_datagram(
+            misrouted.data,
+            misrouted.remote_addr,
+            network.now,
+            local_addr=misrouted.local_addr,
+            ecn=misrouted.ecn,
+        )
+        is network.server
+    )
+    assert network.server.events() == [StreamDataReceived(0, b"moved", True, False)]
+
+
+@pytest.mark.parametrize("instance", [None, 7], ids=["no-instance", "own-instance"])
+def test_an_unknown_connection_of_the_endpoints_own_is_reset(instance):
+    endpoint = Endpoint(SERVER_ADDR, EndpointConfig(instance_id=instance))
+
+    result = endpoint.receive_datagram(_short_packet(7), CLIENT_ADDR, 1.0)
+
+    assert (result, len(endpoint.datagrams_to_send())) == (None, 1)
+
+
+def test_every_connection_id_an_endpoint_issues_carries_its_instance(
+    server_tls, client_tls
+):
+    preferred = ("127.0.0.2", 4434)
+    moved = ("127.0.0.1", 50001)
+    named: dict[bool, list[bytes]] = {True: [], False: []}
+
+    def note(data, destination):
+        to_server = destination in (SERVER_ADDR, preferred)
+        named[to_server].append(data[6 : 6 + data[5]] if data[0] & 0x80 else data[1:19])
+        return False
+
+    def accept(incoming):
+        if incoming.remote_address_validated:
+            return incoming.accept(tls=server_tls)
+        return incoming.retry()
+
+    network = Network(
+        server_tls=server_tls,
+        client_tls=client_tls,
+        server_config=_instance(
+            0x0102, preferred_address=PreferredAddress(ipv4=preferred)
+        ),
+        drop=note,
+        accept=accept,
+    )
+    network.client_endpoint = Endpoint(CLIENT_ADDR, _instance(0x0304))
+    client = network.connect()
+    # Retry, the accepted connection, its preferred address, and after each
+    # move the NEW_CONNECTION_ID that replaces the one left behind.
+    network.run(lambda: network.events_of(client, HandshakeConfirmed))
+    network.run(lambda: network.server.local_addr == preferred)
+    network.advance(1.0)
+    client.migrate(moved, network.now)
+    network.run(lambda: network.events_of(network.server, PathValidated))
+    network.advance(1.0)
+
+    # The client chose the first one it sent to, at random.
+    issued_by_server = set(named[True]) - {named[True][0]}
+    issued_by_client = set(named[False])
+    assert (len(issued_by_server), len(issued_by_client)) == (4, 3)
+    assert {cid[1:3] for cid in issued_by_server} == {b"\x01\x02"}
+    assert {cid[1:3] for cid in issued_by_client} == {b"\x03\x04"}
+
+
+def _handshake_packet(first_byte, instance):
+    """A long header packet of QUIC v1 to an 18-byte connection ID."""
+    return (
+        bytes([first_byte, 0, 0, 0, 1, 18, 0xAA, instance >> 8, instance & 0xFF])
+        + bytes(15)
+        + bytes([0, 0x40, 40])
+        + bytes(40)
+    )
+
+
+@pytest.mark.parametrize(
+    ("first_byte", "instance", "handed_back"),
+    [(0xE0, 1, True), (0xE0, 0, False), (0xC0, 1, False), (0xD0, 1, False)],
+    ids=["handshake", "own-handshake", "initial", "0rtt"],
+)
+def test_only_long_packets_naming_an_issued_connection_id_are_handed_back(
+    first_byte, instance, handed_back
+):
+    endpoint = Endpoint(SERVER_ADDR, _instance(0))
+
+    result = endpoint.receive_datagram(
+        _handshake_packet(first_byte, instance), CLIENT_ADDR, 1.0
+    )
+
+    assert isinstance(result, Misrouted) == handed_back
+    assert endpoint.datagrams_to_send() == []
+
+
+def test_stateless_resets_are_limited_to_a_burst_and_one_more_each_second():
+    endpoint = Endpoint(SERVER_ADDR)
+    sent = []
+
+    for now, packets in [(1.0, 150), (1.5, 1), (2.0, 3), (2.5, 1), (200.0, 150)]:
+        for _ in range(packets):
+            endpoint.receive_datagram(_short_packet(0), CLIENT_ADDR, now)
+        sent.append(len(endpoint.datagrams_to_send()))
+
+    assert sent == [100, 0, 1, 0, 100]
+
+
+def test_the_stateless_reset_limit_follows_the_configured_bucket():
+    endpoint = Endpoint(SERVER_ADDR, EndpointConfig(stateless_reset=(3, 10)))
+    sent = []
+
+    for now, packets in [(1.0, 5), (1.05, 5), (1.25, 5), (9.0, 5)]:
+        for _ in range(packets):
+            endpoint.receive_datagram(_short_packet(0), CLIENT_ADDR, now)
+        sent.append(len(endpoint.datagrams_to_send()))
+
+    assert sent == [3, 0, 2, 3]
+
+
+def test_a_stateless_reset_limit_without_a_rate_never_refills():
+    endpoint = Endpoint(SERVER_ADDR, EndpointConfig(stateless_reset=(2, 0)))
+    sent = []
+
+    for now in [1.0, 1000.0]:
+        for _ in range(3):
+            endpoint.receive_datagram(_short_packet(0), CLIENT_ADDR, now)
+        sent.append(len(endpoint.datagrams_to_send()))
+
+    assert sent == [2, 0]
+
+
+def _misroute(network, client, other):
+    """What ``other`` returns for the next datagram of ``client``."""
+    client.send_stream_data(client.open_stream(), b"anyone there?")
+    [transmit] = client.datagrams_to_send(network.now)
+    misrouted = other.receive_datagram(transmit.data, CLIENT_ADDR, network.now)
+    assert isinstance(misrouted, Misrouted)
+    return misrouted
+
+
+def test_resetting_a_misrouted_datagram_ends_a_connection_whose_owner_is_gone(
+    network,
+):
+    client = _owned_by(network, 1)
+    other = Endpoint(SERVER_ADDR, _instance(0))
+    misrouted = _misroute(network, client, other)
+
+    misrouted.reset()
+    [reset] = other.datagrams_to_send()
+    network.client_endpoint.receive_datagram(reset.data, SERVER_ADDR, network.now)
+
+    assert client.events() == [
+        ConnectionTerminated(
+            CloseReason.STATELESS_RESET, ErrorCode.NO_ERROR, None, b"", True
+        )
+    ]
+
+
+def test_a_misrouted_datagram_is_answered_once(network):
+    misrouted = _misroute(
+        network, _owned_by(network, 1), Endpoint(SERVER_ADDR, _instance(0))
+    )
+    misrouted.reset()
+
+    with pytest.raises(ConnectionStateError, match="already answered"):
+        misrouted.reset()
+
+
+@pytest.mark.parametrize(
+    ("packet", "options"),
+    [(_handshake_packet(0xE0, 1), {}), (_short_packet(1), {"stateless_reset": None})],
+    ids=["long-header", "resets-off"],
+)
+def test_resetting_answers_only_what_the_endpoint_resets_of_its_own(packet, options):
+    endpoint = Endpoint(SERVER_ADDR, _instance(0, **options))
+    misrouted = endpoint.receive_datagram(packet, CLIENT_ADDR, 1.0)
+    assert isinstance(misrouted, Misrouted)
+
+    misrouted.reset()
+
+    assert endpoint.datagrams_to_send() == []
+
+
+def test_misrouted_cannot_be_constructed_directly():
+    with pytest.raises(TypeError, match=r"come from Endpoint\.receive_datagram"):
+        Misrouted()
+
+
+def test_a_misrouted_datagram_prints_its_metadata():
+    endpoint = Endpoint(SERVER_ADDR, _instance(0))
+
+    misrouted = endpoint.receive_datagram(_short_packet(258), CLIENT_ADDR, 1.0, ecn=1)
+
+    assert repr(misrouted) == (
+        "Misrouted(instance=258, size=64, remote_addr=('127.0.0.1', 50000), "
+        "local_addr=('127.0.0.1', 4433), ecn=1)"
+    )
+
+
+class _Group:
+    """Server endpoints sharing an address and a secret.
+
+    The sender's port picks the endpoint a datagram reaches, as the hash of
+    an ``SO_REUSEPORT`` group would; what that one hands back goes to its
+    owner.
+    """
+
+    def __init__(self, count):
+        self.endpoints = [Endpoint(SERVER_ADDR, _instance(k)) for k in range(count)]
+        self.forwarded = 0
+
+    def receive_datagram(self, data, remote_addr, now, **options):
+        first = self.endpoints[remote_addr[1] % len(self.endpoints)]
+        result = first.receive_datagram(data, remote_addr, now, **options)
+        if isinstance(result, Misrouted):
+            self.forwarded += 1
+            result = self.endpoints[result.instance].receive_datagram(
+                result.data,
+                result.remote_addr,
+                now,
+                local_addr=result.local_addr,
+                ecn=result.ecn,
+            )
+        return result
+
+    def datagrams_to_send(self):
+        return [
+            transmit
+            for endpoint in self.endpoints
+            for transmit in endpoint.datagrams_to_send()
+        ]
+
+
+def test_a_connection_survives_a_rebinding_that_reaches_another_instance(network):
+    group = _Group(2)
+    network.server_endpoint = cast(Endpoint, group)
+    rebound = (CLIENT_ADDR[0], CLIENT_ADDR[1] + 1)
+    client = network.connect()
+    network.run(lambda: network.events_of(client, HandshakeConfirmed))
+    assert group.forwarded == 0
+
+    # A NAT gives the client a new port, which the other endpoint serves.
+    network.arrival = lambda transmit: (
+        (rebound, transmit.remote_addr)
+        if transmit.remote_addr == SERVER_ADDR
+        else (transmit.local_addr, CLIENT_ADDR)
+    )
+    client.send_stream_data(client.open_stream(), b"still here", end_stream=True)
+    network.run(lambda: network.events_of(network.server, PathValidated))
+
+    assert group.forwarded > 0
+    assert (network.server.remote_addr, network.server.state, client.state) == (
+        rebound,
+        ConnectionState.ESTABLISHED,
+        ConnectionState.ESTABLISHED,
+    )
+    assert network.events_of(network.server, StreamDataReceived) == [
+        StreamDataReceived(0, b"still here", True, False)
+    ]

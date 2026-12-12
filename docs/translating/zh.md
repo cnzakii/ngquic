@@ -85,14 +85,21 @@ Each term belongs to one tier. The glossary marks the tier as 译, 注 or 留.
 | early data | 早期数据 | 注 | |
 | round-trip time | 往返时间（RTT） | 注 | |
 | session ticket | 会话票据 | 注 | [Python][py-ssl] writes 票据 |
+| ticket key | 票据密钥 | 译 | Keeps 密钥 alone for `EndpointConfig.secret` |
+| TLS context (`TLSContext`) | TLS 上下文 | 译 | Later uses may shorten to 上下文; never the bare English word |
 | session resumption | 会话恢复 | 译 | [Python][py-ssl] |
 | token | 令牌 | 注 | 地址验证令牌, Retry 令牌, NEW_TOKEN 令牌, 无状态重置令牌. Not 词元, the lexer token in [Python][py] |
 | Retry | Retry 包 | 留 | A packet type ([RFC 9000 §17.2.5][rfc9000-retry]). 重试 suggests the client resending on its own |
 | address validation | 地址验证 | 译 | |
 | stateless reset | 无状态重置 | 注 | |
+| token bucket | 令牌桶 | 译 | `(burst, per_second)`: 一次最多 burst 个，每秒恢复 per_second 个 |
 | connection ID | 连接 ID | 译 | |
 | path validation | 路径验证 | 译 | PATH_CHALLENGE and PATH_RESPONSE stay English |
 | connection migration | 连接迁移 | 译 | |
+| NAT rebinding | NAT 重新绑定 | 译 | The client's address changes without the client knowing |
+| instance (`instance_id`) | 实例 | 译 | One of several endpoints sharing an address; its number is 编号 |
+| hand over (a `Misrouted`) | 转交 | 译 | To the endpoint that owns the connection, the 属主端点 |
+| graceful restart | 平滑重启 | 译 | Old and new processes serve side by side |
 | preferred address | 首选地址 | 注 | Matches 首选版本 for `preferred_versions` |
 | key update | 密钥更新 | 译 | |
 | packet protection | 数据包保护 | 译 | |

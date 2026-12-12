@@ -121,3 +121,23 @@ def test_a_restarted_endpoint_sends_a_shorter_stateless_reset(network):
         QuicPacketType.ONE_RTT,
         True,
     )
+
+
+def test_an_endpoint_sharing_the_reset_key_does_not_reset_anothers_connection(
+    network,
+):
+    """RFC 9000 section 21.11: no reset for a connection another instance has."""
+    secret = bytes(range(32))
+    network.server_endpoint = Endpoint(
+        SERVER_ADDR, EndpointConfig(secret=secret, instance_id=1)
+    )
+    client = network.connect()
+    network.run(lambda: network.events_of(client, HandshakeConfirmed))
+    network.advance(0.5)
+    other = Endpoint(SERVER_ADDR, EndpointConfig(secret=secret, instance_id=2))
+    client.send_stream_data(client.open_stream(), b"test")
+    [late] = client.datagrams_to_send(network.now)
+
+    other.receive_datagram(late.data, CLIENT_ADDR, network.now)
+
+    assert other.datagrams_to_send() == []

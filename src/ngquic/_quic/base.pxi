@@ -81,7 +81,7 @@ cdef class BaseConnection:
         path.local.addr = &local.sa
         path.user_data = NULL
         _random_cid(&dcid, 18)
-        _random_cid(&scid, endpoint._cid_len)
+        endpoint._issue_cid(&scid)
 
         rv = ng.ngtcp2_conn_client_new(
             &self._conn, &dcid, &scid, &path, version, &callbacks, &settings,
@@ -213,7 +213,7 @@ cdef class BaseConnection:
         path.local.addr = &incoming._local.sa
         path.local.addrlen = incoming._local_len
         path.user_data = NULL
-        _random_cid(&scid, endpoint._cid_len)
+        endpoint._issue_cid(&scid)
         # The client keeps this CID unless it migrates, so without the token
         # it could never recognize our stateless resets (RFC 9000 10.3).
         if ng.ngtcp2_crypto_generate_stateless_reset_token(
@@ -225,7 +225,7 @@ cdef class BaseConnection:
         params.stateless_reset_token_present = 1
         if endpoint._has_preferred_addr:
             params.preferred_addr = endpoint._preferred_addr
-            _random_cid(&params.preferred_addr.cid, endpoint._cid_len)
+            endpoint._issue_cid(&params.preferred_addr.cid)
             if ng.ngtcp2_crypto_generate_stateless_reset_token(
                 params.preferred_addr.stateless_reset_token,
                 <const uint8_t *>PyBytes_AS_STRING(endpoint._secret),
@@ -475,6 +475,7 @@ cdef class BaseConnection:
             )
 
     cdef int _attach_tls(self, TLSContext tls) except -1:
+        tls._used = True
         self._ssl = ng.SSL_new(tls._ctx)
         if self._ssl == NULL:
             raise _tls_error("cannot create TLS session")
@@ -715,6 +716,7 @@ cdef class BaseConnection:
         if not tls._server:
             raise ValueError("tls must be a server context")
         if tls is not self._tls:
+            tls._used = True
             if ng.SSL_set_SSL_CTX(self._ssl, tls._ctx) == NULL:
                 raise _tls_error("cannot switch the TLS context")
             # Switching contexts resets the early data and ticket settings.

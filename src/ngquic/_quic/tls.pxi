@@ -40,6 +40,7 @@ cdef class TLSContext:
     def verify_mode(self, value):
         cdef int flags
 
+        self._configurable()
         value = VerifyMode(value)
         if value == CERT_NONE and self._check_hostname:
             raise ValueError(
@@ -65,6 +66,7 @@ cdef class TLSContext:
 
     @check_hostname.setter
     def check_hostname(self, bint value):
+        self._configurable()
         if value and self._defer_verification:
             raise ValueError(
                 "Cannot enable check_hostname while peer verification is deferred"
@@ -79,6 +81,7 @@ cdef class TLSContext:
 
     @keylog_filename.setter
     def keylog_filename(self, value):
+        self._configurable()
         if value is None:
             ng.SSL_CTX_set_keylog_callback(self._ctx, NULL)
         else:
@@ -93,6 +96,7 @@ cdef class TLSContext:
 
     @early_data.setter
     def early_data(self, bint value):
+        self._configurable()
         if not self._server:
             raise ValueError("early_data applies to server contexts")
         self._early_data = value
@@ -103,6 +107,7 @@ cdef class TLSContext:
 
     @num_tickets.setter
     def num_tickets(self, value):
+        self._configurable()
         if not self._server:
             raise ValueError("num_tickets applies to server contexts")
         ng.SSL_CTX_set_num_tickets(self._ctx, <size_t>_uint(value, "num_tickets", 16))
@@ -113,6 +118,7 @@ cdef class TLSContext:
 
     @defer_certificate_selection.setter
     def defer_certificate_selection(self, bint value):
+        self._configurable()
         if not self._server:
             raise ValueError("defer_certificate_selection applies to server contexts")
         if value:
@@ -129,6 +135,7 @@ cdef class TLSContext:
 
     @defer_peer_verification.setter
     def defer_peer_verification(self, bint value):
+        self._configurable()
         if value and self._check_hostname:
             raise ValueError(
                 "Cannot defer peer verification when check_hostname is enabled"
@@ -141,6 +148,7 @@ cdef class TLSContext:
         cdef bytes key_path = os.fsencode(certfile if keyfile is None else keyfile)
         cdef bytes secret = None
 
+        self._configurable()
         if password is not None:
             secret = password.encode() if isinstance(password, str) else bytes(password)
             ng.SSL_CTX_set_default_passwd_cb_userdata(self._ctx, <char *>secret)
@@ -161,6 +169,7 @@ cdef class TLSContext:
         cdef bytes file_path = None if cafile is None else os.fsencode(cafile)
         cdef bytes dir_path = None if capath is None else os.fsencode(capath)
 
+        self._configurable()
         if cafile is None and capath is None and cadata is None:
             raise TypeError("cafile, capath or cadata must be given")
         ng.ERR_clear_error()
@@ -178,6 +187,7 @@ cdef class TLSContext:
                 self._add_der(bytes(cadata))
 
     def load_default_certs(self, purpose=Purpose.SERVER_AUTH):
+        self._configurable()
         if not isinstance(purpose, Purpose):
             raise TypeError("purpose must be an ssl.Purpose")
         if sys.platform == "win32":
@@ -204,12 +214,14 @@ cdef class TLSContext:
     def set_default_verify_paths(self):
         cdef object paths = get_default_verify_paths()
 
+        self._configurable()
         if paths.cafile is not None or paths.capath is not None:
             self.load_verify_locations(paths.cafile, paths.capath)
 
     def set_alpn_protocols(self, protocols):
         cdef list parts = []
 
+        self._configurable()
         for protocol in protocols:
             encoded = protocol.encode("ascii")
             if not 0 < len(encoded) < 256:
@@ -222,9 +234,18 @@ cdef class TLSContext:
     def set_groups(self, groups):
         cdef bytes names = ":".join(groups).encode("ascii")
 
+        self._configurable()
         ng.ERR_clear_error()
         if ng.SSL_CTX_set1_groups_list(self._ctx, names) != 1:
             raise _tls_error("cannot set key exchange groups")
+
+    cdef int _configurable(self) except -1:
+        """Refuse a change once connections, on any thread, read the settings."""
+        if self._used:
+            raise TLSContextInUseError(
+                "a TLSContext cannot change once a connection uses it; "
+                "configure a new one"
+            )
 
     cdef int _add_pem(self, bytes data) except -1:
         cdef ng.BIO *bio = ng.BIO_new_mem_buf(PyBytes_AS_STRING(data), len(data))

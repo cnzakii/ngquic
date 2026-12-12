@@ -4,8 +4,20 @@ User-visible changes to ngquic are recorded here.
 
 ## [Unreleased]
 
+### Added
+
+- `EndpointConfig.instance_id` and `Misrouted`: endpoints that share an
+  address and `secret` hand each other the packets of their connections
+  instead of resetting them (RFC 9000, section 21.11).
+- `UDPSocket.steer_by_instance()` (Linux): the kernel delivers each datagram
+  to the socket of its instance.
+
 ### Changed
 
+- `EndpointConfig.stateless_reset` is a token bucket `(burst, per_second)`,
+  default `(100, 1)`, or `None` for no resets; replace `False` with `None`.
+- A `TLSContext` raises the new `TLSContextInUseError` on changes once a
+  connection uses it, so endpoints on several threads can share it.
 - Docstrings now live in the type stubs, so editors such as Pyright and
   Pylance show them on hover and completion. `help()` on the compiled
   classes and functions shows their signatures only.

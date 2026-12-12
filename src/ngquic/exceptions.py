@@ -26,5 +26,13 @@ class TLSError(QUICError, OSError):
     """
 
 
+class TLSContextInUseError(QUICError):
+    """A ``TLSContext`` cannot change once a connection uses it.
+
+    Not an ``OSError``, so a handler for failed certificate loading does not
+    hide it: configure a new context instead.
+    """
+
+
 class InternalError(QUICError):
     """ngtcp2 or AWS-LC failed in a way the caller cannot correct."""

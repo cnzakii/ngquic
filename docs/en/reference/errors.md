@@ -21,6 +21,8 @@ Methods raise these exceptions for misuse of the API; problems on the wire close
 
 ::: ngquic.TLSError
 
+::: ngquic.TLSContextInUseError
+
 ::: ngquic.InternalError
 
 ## Codes
