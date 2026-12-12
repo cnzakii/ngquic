@@ -4,26 +4,29 @@ User-visible changes to ngquic are recorded here.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
+Built on ngtcp2 1.26.0, nghttp3 1.19.0 and AWS-LC 5.15.0, as 0.2.1. To
+upgrade, replace `stateless_reset=False` with `None`, and configure a
+`TLSContext` before its first connection.
+
 ### Added
 
-- `EndpointConfig.instance_id` and `Misrouted`: endpoints that share an
-  address and `secret` hand each other the packets of their connections
-  instead of resetting them (RFC 9000, section 21.11).
-- `UDPSocket.steer_by_instance()` (Linux): the kernel delivers each datagram
-  to the socket of its instance.
+- `EndpointConfig.instance_id` and `Misrouted`: endpoints sharing an address
+  and `secret` pass on each other's packets instead of resetting them.
+- `UDPSocket.steer_by_instance()` (Linux) steers each datagram to its
+  instance's socket.
 
 ### Changed
 
-- `EndpointConfig.stateless_reset` is a token bucket `(burst, per_second)`,
-  default `(100, 1)`, or `None` for no resets; replace `False` with `None`.
-- A `TLSContext` raises the new `TLSContextInUseError` on changes once a
-  connection uses it, so endpoints on several threads can share it.
-- Docstrings now live in the type stubs, so editors such as Pyright and
-  Pylance show them on hover and completion. `help()` on the compiled
-  classes and functions shows their signatures only.
-- The CMake options for source builds are renamed `NGQUIC_SYSTEM_AWS_LC`
-  and `NGQUIC_COVERAGE`, after the package; the old `EMBERLYN_` names are
-  gone.
+- `EndpointConfig.stateless_reset` is a `(burst, per_second)` limit, default
+  `(100, 1)`, or `None`; replace `False` with `None`.
+- A `TLSContext` a connection uses rejects changes with the new
+  `TLSContextInUseError`, so threads can share it.
+- Docstrings moved to the type stubs: editors show them, and `help()` on
+  compiled objects shows signatures only.
+- CMake options renamed to `NGQUIC_SYSTEM_AWS_LC` and `NGQUIC_COVERAGE`
+  (were `EMBERLYN_*`).
 
 ## [0.2.1] - 2026-11-28
 
@@ -31,62 +34,41 @@ Built on ngtcp2 1.26.0, nghttp3 1.19.0 and AWS-LC 5.15.0, as 0.2.0.
 
 ### Fixed
 
-- With `gso=True`, a server padded every packet to the path MTU while a GSO
-  train was possible, so a 100-byte response left as 1444 bytes and waited
-  for pacing as long. Packets are no longer padded: ngtcp2 ends a train at
-  the first short packet, as quic-go does, so full packets still form
-  trains while DATAGRAMs that leave room in theirs go out one per send.
-- The Windows wheels typed `ngquic.udp` as available, though it is built only
-  on Linux and macOS: its stub now declares nothing on Windows.
+- With `gso=True`, packets are no longer padded to the path MTU, which sent
+  a 100-byte response as 1444 bytes; a train ends at a short packet instead.
+- The Windows wheels' stubs no longer declare `ngquic.udp`, which is built
+  only on Linux and macOS.
 
-## [0.2.0] - 2026-11-28
+## [0.2.0] - 2026-11-27
 
 Built on ngtcp2 1.26.0, nghttp3 1.19.0 and AWS-LC 5.15.0, as 0.1.0.
 
 ### Added
 
-- `PathDegrading`: a client reports data in flight that waited
-  `TransportConfig.path_degrading_ptos` probe timeouts (default 4, as in
-  Google quiche) without acknowledgment progress, so it can stop opening
-  streams on a black-holed path before the idle timeout. `PathRecovered`
-  follows once the peer acknowledges again.
-
-- `ngquic.udp.UDPSocket` (Linux and macOS): batched UDP I/O on a socket
-  the caller owns and waits on, for asyncio, uvloop, trio or selectors.
-  `send()` sends a `Transmit` (GSO where the kernel offers it, datagram by
-  datagram otherwise), `receive()` reads with `recvmmsg` and GRO, and
-  `receive_into()` feeds an `Endpoint` without a Python object per datagram,
-  returning the connections and attempts to handle. Sockets are set up for
-  QUIC: ECN, destination address and interface, no IP fragmentation. A
-  socket connected before wrapping sends only to its peer, as asyncio does.
+- `PathDegrading` and `PathRecovered`: a client learns when data in flight
+  goes unacknowledged for `TransportConfig.path_degrading_ptos` probe
+  timeouts (default 4, as in Google quiche), and when that ends.
+- `ngquic.udp.UDPSocket` (Linux and macOS): batched UDP I/O with GSO, GRO
+  and `recvmmsg` on a socket the caller owns; `receive_into()` feeds an
+  `Endpoint` directly.
 
 ### Changed
 
-- A protocol callback that fails while `Endpoint.receive_datagram()`
-  delivers a datagram drops only its connection, which is returned as
-  usual; its next `events()` raises the `InternalError`, instead of
-  `receive_datagram()`. A qlog writer failing on the final notice, when
-  no call is left to fail, goes to `sys.unraisablehook` instead of escaping
-  from whichever call ended the connection.
-- `Endpoint`, `connect(local_addr=...)`, `migrate()` and
-  `receive_datagram(local_addr=...)` reject a local address with port 0:
-  pass the bound socket's address, such as `sock.getsockname()`.
-- A client's local address must be a specific one: `connect()` and
-  `migrate()` reject `0.0.0.0`, `::` and `::ffff:0.0.0.0`, which also
-  rules out connecting from an endpoint bound to one without `local_addr`.
-  Datagrams arriving on such a socket report the interface's address,
-  which ngtcp2 took for an unknown path and dropped. Connect the socket
-  and pass `sock.getsockname()`, as ngtcp2's own client does.
+- A protocol callback failing in `receive_datagram()` drops only its
+  connection, whose next `events()` raises the `InternalError`; a qlog
+  writer failing on the final notice goes to `sys.unraisablehook`.
+- `Endpoint`, `connect()`, `migrate()` and `receive_datagram()` reject a
+  local address with port 0: pass `sock.getsockname()`.
+- `connect()` and `migrate()` reject a wildcard local address such as
+  `0.0.0.0` or `::`, which ngtcp2 dropped as an unknown path: connect the
+  socket and pass `sock.getsockname()`.
 
 ### Fixed
 
-- A client whose restart in another version after Version Negotiation
-  failed, for example on an allocation, was left half released, and its
-  next call could crash; it is now closed.
-- An allocation failure while a list was built in native code, such as
-  the versions of a Version Negotiation packet, could crash the process:
-  Cython 3.3 releases a comprehension's item twice when appending it
-  fails (cython/cython#8162).
+- A client whose restart after Version Negotiation failed is closed, rather
+  than left half released, where its next call could crash.
+- An allocation failure while native code built a list could crash the
+  process (cython/cython#8162).
 
 ## [0.1.0] - 2026-11-23
 
