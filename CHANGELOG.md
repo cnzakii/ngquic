@@ -4,6 +4,9 @@ User-visible changes to ngquic are recorded here.
 
 ## [Unreleased]
 
+- Update AWS-LC to 5.18.0, which fixes certificate verification paths that
+  could accept a certificate instead of rejecting it.
+
 ## [0.3.0] - 2026-12-12
 
 Built on ngtcp2 1.26.0, nghttp3 1.19.0 and AWS-LC 5.15.0, as 0.2.1. To
