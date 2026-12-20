@@ -263,26 +263,26 @@ times better ngquic does, or aioquic where it names aioquic.
 
 |  | ngquic | aioquic | ngquic advantage |
 |---|---:|---:|---:|
-| QUIC | 4,471 | 970 | 4.6× |
-| HTTP/3 | 4,140 | 921 | 4.5× |
+| QUIC | 4,347 | 929 | 4.7× |
+| HTTP/3 | 3,978 | 890 | 4.5× |
 
 **Bulk transfer, Gbit/s** (higher is better)
 
 |  | ngquic | aioquic | ngquic advantage |
 |---|---:|---:|---:|
-| QUIC, download | 10.8 | 0.257 | 41.9× |
-| QUIC, upload | 10.5 | 0.254 | 41.2× |
-| HTTP/3, download | 10.1 | 0.215 | 47.0× |
-| HTTP/3, upload | 10.3 | 0.219 | 47.1× |
+| QUIC, download | 11.0 | 0.255 | 43.1× |
+| QUIC, upload | 10.7 | 0.257 | 41.8× |
+| HTTP/3, download | 10.3 | 0.217 | 47.7× |
+| HTTP/3, upload | 10.6 | 0.218 | 48.4× |
 
 **Requests per second** (higher is better)
 
 |  | ngquic | aioquic | ngquic advantage |
 |---|---:|---:|---:|
-| QUIC, 1 in flight | 97,718 | 3,118 | 31.3× |
-| QUIC, 64 in flight | 167,472 | 2,122 | 78.9× |
-| HTTP/3, 1 in flight | 66,046 | 2,617 | 25.2× |
-| HTTP/3, 64 in flight | 108,726 | 1,866 | 58.3× |
+| QUIC, 1 in flight | 99,123 | 3,158 | 31.4× |
+| QUIC, 64 in flight | 168,523 | 2,119 | 79.5× |
+| HTTP/3, 1 in flight | 65,983 | 2,599 | 25.4× |
+| HTTP/3, 64 in flight | 108,981 | 1,865 | 58.4× |
 
 <details>
 <summary>Request latency, datagrams, and memory</summary>
@@ -291,31 +291,31 @@ times better ngquic does, or aioquic where it names aioquic.
 
 |  | ngquic | aioquic | ngquic advantage |
 |---|---:|---:|---:|
-| QUIC, P50, 1 in flight | 9.75 | 321 | 33.0× |
-| QUIC, P99, 1 in flight | 12.5 | 542 | 43.5× |
-| QUIC, P50, 64 in flight | 364 | 29,290 | 80.4× |
-| QUIC, P99, 64 in flight | 467 | 45,510 | 97.5× |
-| HTTP/3, P50, 1 in flight | 14.5 | 382 | 26.4× |
-| HTTP/3, P99, 1 in flight | 18.4 | 602 | 32.7× |
-| HTTP/3, P50, 64 in flight | 561 | 33,707 | 60.1× |
-| HTTP/3, P99, 64 in flight | 702 | 51,650 | 73.6× |
+| QUIC, P50, 1 in flight | 9.37 | 316 | 33.7× |
+| QUIC, P99, 1 in flight | 16.0 | 684 | 42.9× |
+| QUIC, P50, 64 in flight | 360 | 29,667 | 82.4× |
+| QUIC, P99, 64 in flight | 516 | 46,008 | 89.1× |
+| HTTP/3, P50, 1 in flight | 14.2 | 384 | 27.0× |
+| HTTP/3, P99, 1 in flight | 23.2 | 851 | 36.6× |
+| HTTP/3, P50, 64 in flight | 551 | 33,930 | 61.6× |
+| HTTP/3, P99, 64 in flight | 895 | 52,022 | 58.1× |
 
 **Datagrams per second** (higher is better)
 
 |  | ngquic | aioquic | ngquic advantage |
 |---|---:|---:|---:|
-| QUIC | 830,841 | 33,425 | 24.9× |
+| QUIC | 823,873 | 33,246 | 24.8× |
 
 **Memory per idle connection, KiB** (lower is better)
 
 |  | ngquic | aioquic | ngquic advantage |
 |---|---:|---:|---:|
-| QUIC | 27.6 | 97.1 | 3.5× |
-| HTTP/3 | 46.1 | 106 | 2.3× |
+| QUIC | 28.2 | 97.1 | 3.4× |
+| HTTP/3 | 47.4 | 106 | 2.2× |
 
 </details>
 
-_Environment: ngquic 0.3.0 · ngtcp2 1.26.0 · nghttp3 1.19.0 · AWS-LC 5.15.0 · aioquic 1.9.2 · CPython 3.13.12 · Apple M4 · Darwin arm64 · 2026-12-12_
+_Environment: ngquic 0.3.1 · ngtcp2 1.27.0 · nghttp3 1.20.0 · AWS-LC 5.18.0 · aioquic 1.9.2 · CPython 3.13.12 · Apple M4 · Darwin arm64 · 2026-12-20_
 
 <!-- benchmark:end -->
 
