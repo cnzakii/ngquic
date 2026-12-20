@@ -28,10 +28,6 @@ def priority_update(stream_id: int, value: bytes) -> bytes:
     return encode_frame(PRIORITY_UPDATE_REQUEST, encode_uint_var(stream_id) + value)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="RFC 9218 4: one invalid parameter discards the valid priority parameter",
-)
 @pytest.mark.parametrize(
     ("value", "expected"),
     [(b"u=8, i", Priority(3, True)), (b"u=1, i=1", Priority(1, False))],

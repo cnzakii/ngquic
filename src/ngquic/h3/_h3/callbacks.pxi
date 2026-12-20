@@ -63,7 +63,6 @@ cdef int _h3_stream_close(
     try:
         connection._streams.pop(stream_id, None)
         connection._receiving.pop(stream_id, None)
-        connection._field_section_size.pop(stream_id, None)
         connection._finished.discard(stream_id)
         connection._readable.discard(stream_id)
         connection._credit_blocked.discard(stream_id)
@@ -119,8 +118,6 @@ cdef int _h3_begin_headers(
 
     try:
         connection._receiving[stream_id] = []
-        if connection._field_section_limit:
-            connection._field_section_size[stream_id] = 0
     except BaseException as error:
         return _h3_fail(connection, error)
     return 0
@@ -136,19 +133,9 @@ cdef int _h3_recv_header(
     cdef nh.nghttp3_vec value_buf = nh.nghttp3_rcbuf_get_buf(value)
     cdef list fields
     cdef bytes field_value
-    cdef uint64_t size
 
     try:
         fields = connection._receiving[stream_id]
-        if connection._field_section_limit:
-            # RFC 9114 4.2.2: name and value bytes plus 32 per field.
-            size = connection._field_section_size[stream_id] + (
-                name_buf.len + value_buf.len + 32
-            )
-            if size > connection._field_section_limit:
-                connection._violation = nh.NGHTTP3_ERR_H3_EXCESSIVE_LOAD
-                return nh.NGHTTP3_ERR_CALLBACK_FAILURE
-            connection._field_section_size[stream_id] = size
         field_value = PyBytes_FromStringAndSize(
             <const char *>value_buf.base, value_buf.len
         )
@@ -184,7 +171,6 @@ cdef int _h3_end_headers(
 
     try:
         headers = tuple(connection._receiving.pop(stream_id))
-        connection._field_section_size.pop(stream_id, None)
         if not connection.is_client:
             event = RequestReceived.__new__(RequestReceived)
             (<RequestReceived>event).stream_id = stream_id
@@ -226,7 +212,6 @@ cdef int _h3_end_trailers(
         event = TrailersReceived.__new__(TrailersReceived)
         event.stream_id = stream_id
         event.headers = tuple(connection._receiving.pop(stream_id))
-        connection._field_section_size.pop(stream_id, None)
         connection._events.append(event)
         connection._finished.add(stream_id)
     except BaseException as error:

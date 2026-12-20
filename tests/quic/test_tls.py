@@ -440,7 +440,7 @@ def test_verify_peer_certificate_requires_a_pending_verification(network):
 
 
 def test_library_versions_name_the_bundled_releases():
-    assert (ngtcp2_version(), tls_version().split()[0]) == ("1.26.0", "AWS-LC")
+    assert (ngtcp2_version(), tls_version().split()[0]) == ("1.27.0", "AWS-LC")
 
 
 _CHANGES = {

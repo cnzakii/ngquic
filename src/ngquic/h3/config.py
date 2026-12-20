@@ -8,6 +8,7 @@ class H3Config:
     Attributes:
         max_field_section_size: Largest header section accepted, announced
             as SETTINGS_MAX_FIELD_SECTION_SIZE; ``None`` announces no limit.
+            A larger section resets its stream with ``H3_EXCESSIVE_LOAD``.
         qpack_max_dtable_capacity: QPACK dynamic table capacity the peer's
             encoder may use; ``0`` disables the dynamic table for headers
             this side receives.

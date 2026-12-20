@@ -10,7 +10,7 @@ def sent_frames(records, frame_type):
         for record in data.split(b"\x1e")
         if record.strip()
         for event in [json.loads(record)]
-        if event.get("name") == "transport:packet_sent"
+        if event.get("name") == "quic:packet_sent"
         for frame in event["data"]["frames"]
         if frame["frame_type"] == frame_type
     ]
