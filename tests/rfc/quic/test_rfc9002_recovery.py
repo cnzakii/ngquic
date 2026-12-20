@@ -126,7 +126,7 @@ def test_an_ack_only_packet_does_not_start_an_ack_loop(client_tls, aio_server_co
     packets = [
         (record["name"], [frame["frame_type"] for frame in record["data"]["frames"]])
         for record in map(json.loads, (data[1:] for data in records))
-        if record["name"] in {"transport:packet_sent", "transport:packet_received"}
+        if record["name"] in {"quic:packet_sent", "quic:packet_received"}
     ]
     assert (
         len(packets),
@@ -135,7 +135,7 @@ def test_an_ack_only_packet_does_not_start_an_ack_loop(client_tls, aio_server_co
         link.ours.stats.bytes_in_flight,
     ) == (
         2,
-        ("transport:packet_received", ["ack"]),
+        ("quic:packet_received", ["ack"]),
         [DatagramAcknowledged(datagram_id)],
         0,
     )

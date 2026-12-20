@@ -10,7 +10,6 @@ cdef class H3Connection(BaseConnection):
     def __cinit__(self):
         self._h3 = NULL
         self._receiving = {}
-        self._field_section_size = {}
         self._finished = set()
         self._readable = set()
         self._credit_blocked = set()
@@ -428,7 +427,6 @@ cdef class H3Connection(BaseConnection):
         self._drop_h3()
         self._credit_blocked.clear()
         self._receiving.clear()
-        self._field_section_size.clear()
         self._finished.clear()
         self._readable.clear()
         return BaseConnection._early_data_rejected(self)
@@ -530,7 +528,6 @@ cdef class H3Connection(BaseConnection):
     cdef void _finish(self):
         # nghttp3 points at none of these.
         self._receiving.clear()
-        self._field_section_size.clear()
         self._finished.clear()
         self._readable.clear()
         self._credit_blocked.clear()
@@ -578,7 +575,6 @@ cdef class H3Connection(BaseConnection):
             settings.max_field_section_size = _uint(
                 config.max_field_section_size, "max_field_section_size", _MAX_VARINT,
             )
-            self._field_section_limit = settings.max_field_section_size
         settings.qpack_max_dtable_capacity = <size_t>_uint(
             config.qpack_max_dtable_capacity, "qpack_max_dtable_capacity", 1 << 30,
         )

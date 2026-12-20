@@ -22,19 +22,13 @@ CERTS = Path(__file__).parents[1] / "support" / "certs"
 # this table fails or a case in it passes, so the table stays current.
 EXPECTED_FAILURES = {
     "treats a repeated setting identifier as an error whatever its value": (
-        "nghttp3 1.19.0 keeps the last value of a repeated setting"
+        "nghttp3 1.20.0 keeps the last value of a repeated setting"
     ),
     "MUST send H3_ID_ERROR if CANCEL_PUSH names a push ID not allowed": (
-        "nghttp3 1.19.0 answers H3_FRAME_UNEXPECTED"
-    ),
-    "MUST send H3_ID_ERROR if MAX_PUSH_ID goes down": (
-        "nghttp3 1.19.0 answers H3_FRAME_ERROR"
-    ),
-    "MUST send H3_FRAME_ERROR if MAX_PUSH_ID has octets after its push ID": (
-        "nghttp3 1.19.0 ignores bytes after the push ID"
+        "nghttp3 1.20.0 answers H3_FRAME_UNEXPECTED"
     ),
     "MUST NOT buffer an over-long frame on a control stream": (
-        "nghttp3 1.19.0 skips unknown frames of any length"
+        "nghttp3 1.20.0 skips unknown frames of any length"
     ),
 }
 

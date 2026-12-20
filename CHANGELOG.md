@@ -6,6 +6,15 @@ User-visible changes to ngquic are recorded here.
 
 - Update AWS-LC to 5.18.0, which fixes certificate verification paths that
   could accept a certificate instead of rejecting it.
+- Update ngtcp2 to 1.27.0 and nghttp3 to 1.20.0. nghttp3 no longer loses a
+  response still blocked on QPACK when its stream closes under packet loss.
+- qlog follows the newer qlog draft: events are named `quic:packet_sent` and
+  so on, where they were `transport:packet_sent`.
+- A header section larger than `H3Config.max_field_section_size` resets its
+  stream with `H3_EXCESSIVE_LOAD` instead of closing the connection.
+- A GOAWAY or MAX_PUSH_ID frame with bytes after its ID, a decreasing
+  MAX_PUSH_ID, and an invalid Priority parameter beside a valid one are now
+  handled as RFC 9114 and RFC 9218 require.
 
 ## [0.3.0] - 2026-12-12
 

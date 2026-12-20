@@ -214,7 +214,7 @@ def test_a_blocked_unidirectional_stream_open_signals_the_limit_to_the_peer(netw
     assert [
         (frame["stream_type"], frame["limit"])
         for record in map(json.loads, (data[1:] for data in records))
-        if record["name"] == "transport:packet_sent"
+        if record["name"] == "quic:packet_sent"
         for frame in record["data"]["frames"]
         if frame["frame_type"] == "streams_blocked"
     ] == [("unidirectional", 0)]

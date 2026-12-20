@@ -483,19 +483,21 @@ def test_header_names_and_values_may_subclass_bytes(h3_network):
     assert list(h3_network.events_of(client, ResponseReceived)[0].headers) == OK
 
 
-def test_a_header_section_past_the_announced_limit_closes_the_connection(
-    h3_network,
-):
+def test_a_header_section_past_the_announced_limit_resets_its_stream(h3_network):
     # RFC 9114 4.2.2 counts name and value bytes plus 32 per field.
     h3_network.server_h3 = H3Config(max_field_section_size=200)
     client = connect_h3_client(h3_network)
 
-    client.send_request([*REQUEST, (b"x-big", b"x" * 200)], end_stream=True)
-    h3_network.run(lambda: h3_network.events_of(client, ConnectionTerminated))
+    stream_id = client.send_request([*REQUEST, (b"x-big", b"x" * 200)], end_stream=True)
+    h3_network.run(lambda: h3_network.events_of(client, StreamReset))
 
-    [terminated] = h3_network.events_of(client, ConnectionTerminated)
-    assert terminated.error_code == H3ErrorCode.H3_EXCESSIVE_LOAD
+    assert h3_network.events_of(client, StreamReset) == [
+        StreamReset(
+            stream_id=stream_id, error_code=H3ErrorCode.H3_EXCESSIVE_LOAD, final_size=0
+        )
+    ]
     assert not h3_network.events_of(h3_network.h3_server, RequestReceived)
+    assert not h3_network.events_of(client, ConnectionTerminated)
 
 
 def test_a_header_section_within_the_announced_limit_arrives(h3_network):

@@ -135,13 +135,7 @@ def test_unknown_settings_do_not_hide_recognized_settings(certificates):
     [
         pytest.param(b"", id="empty"),
         pytest.param(b"\x40", id="short-varint"),
-        pytest.param(
-            b"\x00\x00",
-            id="extra-byte",
-            marks=pytest.mark.xfail(
-                strict=True, reason="RFC 9114 7.1: GOAWAY accepts bytes after the ID"
-            ),
-        ),
+        pytest.param(b"\x00\x00", id="extra-byte"),
     ],
 )
 def test_goaway_payload_must_contain_exactly_one_complete_id(certificates, payload):
@@ -355,9 +349,6 @@ def test_a_client_rejects_max_push_id_from_a_server(certificates):
     assert close_code(link) == (H3ErrorCode.H3_FRAME_UNEXPECTED, False)
 
 
-@pytest.mark.xfail(
-    strict=True, reason="RFC 9114 7.2.7: a decreasing MAX_PUSH_ID gets H3_FRAME_ERROR"
-)
 def test_max_push_id_cannot_decrease(certificates):
     link = their_h3_client(certificates, h3=False)
 

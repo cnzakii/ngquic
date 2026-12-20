@@ -103,7 +103,7 @@ def test_issued_connection_ids_are_sequenced_up_to_the_peers_limit(network, limi
         for record in data.split(b"\x1e")
         if record.strip()
         for event in [json.loads(record)]
-        if event.get("name") == "transport:packet_sent"
+        if event.get("name") == "quic:packet_sent"
         for frame in event["data"]["frames"]
         if frame["frame_type"] == "new_connection_id"
     }

@@ -28,13 +28,8 @@ cdef class H3Connection(BaseConnection):
     # Origins of an ORIGIN frame still arriving.
     cdef list _origins
     # The nghttp3 error a header callback found, which nghttp3 does not check:
-    # a Host that differs from :authority (RFC 9114 4.3.1), or a section past
-    # max_field_section_size (4.2.2). 0 for none.
+    # a Host that differs from :authority (RFC 9114 4.3.1). 0 for none.
     cdef int _violation
-    # max_field_section_size, which nghttp3 leaves to the application; 0 for
-    # none. The bytes of each section still arriving count against it.
-    cdef uint64_t _field_section_limit
-    cdef dict _field_section_size
     # The peer sent GOAWAY; nghttp3 then refuses every new request.
     cdef bint _goaway_received
     # This side sent GOAWAY, after which a shutdown notice is refused.

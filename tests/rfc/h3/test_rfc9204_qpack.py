@@ -401,7 +401,7 @@ def test_blocked_header_bytes_hold_stream_credit_until_inserts_arrive(certificat
         return [
             frame["maximum"]
             for entry in entries
-            if entry.get("name") == "transport:packet_sent"
+            if entry.get("name") == "quic:packet_sent"
             for frame in entry["data"]["frames"]
             if frame["frame_type"] == "max_stream_data"
             and frame["stream_id"] == stream_id
